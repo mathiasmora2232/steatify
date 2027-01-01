@@ -7,6 +7,7 @@ import { ArrowLeft, Clock, Gamepad2, CalendarDays, Camera, Flame, History, type 
 import { api, type SteamGame } from '@/lib/api';
 import { CountUp } from '@/components/CountUp';
 import { gameState, STATE_META, daysSince } from '@/lib/steam-derive';
+import { SteamCover } from '@/components/steam/SteamCover';
 
 const fmtMonth = (ym: string) => {
   const [y, m] = ym.split('-').map(Number);
@@ -127,8 +128,7 @@ export default function SteamActivityPage() {
                   className={i > 0 ? 'border-t border-[var(--color-border)]' : ''}
                 >
                   <Link href={`/dashboard/steam/game/${g.appId}`} className="flex items-center gap-3 px-4 py-3 transition hover:bg-[var(--color-surface-2)]/50">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={g.iconUrl ?? g.headerUrl} alt="" className="h-9 w-9 rounded object-cover" />
+                    <SteamCover appId={g.appId} src={g.iconUrl ?? g.headerUrl} iconUrl={g.iconUrl} alt={g.name} className="h-9 w-9 rounded object-cover" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-white">{g.name}</p>
                       <p className="text-xs text-[var(--color-muted)]">{g.hoursForever}h totales</p>
@@ -174,8 +174,7 @@ function GameTile({ g, hours, delay }: { g: SteamGame; hours: number; delay: num
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay }} whileHover={{ y: -3 }}>
       <Link href={`/dashboard/steam/game/${g.appId}`} className="group block overflow-hidden rounded-2xl border bg-[var(--color-surface)] transition hover:border-[var(--color-accent)]/50">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={g.headerUrl} alt={g.name} className="aspect-[460/215] w-full object-cover" loading="lazy" />
+        <SteamCover appId={g.appId} src={g.headerUrl} iconUrl={g.iconUrl} alt={g.name} className="aspect-[460/215] w-full object-cover" />
         <div className="p-3">
           <p className="truncate text-sm font-medium text-white">{g.name}</p>
           <p className="text-xs text-[#f59e0b]">{hours}h estas 2 semanas</p>

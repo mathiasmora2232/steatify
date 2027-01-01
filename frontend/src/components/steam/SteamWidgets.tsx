@@ -6,6 +6,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { SteamGame } from '@/lib/api';
 import { CountUp } from '@/components/CountUp';
 import { gameState, STATE_META } from '@/lib/steam-derive';
+import { SteamCover } from './SteamCover';
 
 export function StatCard({
   icon: IconCmp,
@@ -100,8 +101,7 @@ export function RecRow({
         href={`/dashboard/steam/game/${g.appId}`}
         className="group flex items-center gap-3 rounded-2xl border border-transparent bg-[var(--color-surface-2)]/30 p-2 transition hover:border-[var(--color-accent)]/40 hover:bg-[var(--color-surface-2)]/60"
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={g.headerUrl} alt="" loading="lazy" className="h-12 w-[88px] shrink-0 rounded-lg object-cover" />
+        <SteamCover appId={g.appId} src={g.headerUrl} iconUrl={g.iconUrl} alt={g.name} className="h-12 w-[88px] shrink-0 rounded-lg object-cover" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-white">{g.name}</p>
           <p className="line-clamp-2 text-[11px] leading-snug text-[var(--color-muted)]">{reason}</p>
@@ -197,8 +197,7 @@ export function MomentumCol({
                 href={`/dashboard/steam/game/${g.appId}`}
                 className="flex items-center gap-3 rounded-xl p-1.5 transition hover:bg-[var(--color-surface-2)]/50"
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={g.iconUrl ?? g.headerUrl} alt="" loading="lazy" className="h-9 w-9 rounded-md object-cover" />
+                <SteamCover appId={g.appId} src={g.iconUrl ?? g.headerUrl} iconUrl={g.iconUrl} alt={g.name} className="h-9 w-9 rounded-md object-cover" />
                 <p className="min-w-0 flex-1 truncate text-sm font-medium text-white">{g.name}</p>
                 <span className="shrink-0 text-xs font-bold tabular-nums" style={{ color }}>
                   {showGained ? `+${g.gainedHours ?? 0}h` : showWeeks ? `${g.hours2Weeks}h` : `${g.hoursForever}h`}
@@ -223,8 +222,7 @@ export function MarketRow({ g, color, note, delay }: { g: SteamGame; color: stri
       transition={{ delay }}
       className="flex items-center gap-3 rounded-xl p-2 transition hover:bg-[var(--color-surface-2)]/50"
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={g.iconUrl ?? g.headerUrl} alt="" className="h-10 w-10 rounded-md object-cover" />
+      <SteamCover appId={g.appId} src={g.iconUrl ?? g.headerUrl} iconUrl={g.iconUrl} alt={g.name} className="h-10 w-10 rounded-md object-cover" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-white">{g.name}</p>
         <p className="truncate text-xs" style={{ color }}>{note}</p>
@@ -243,8 +241,7 @@ export function GameCard({ g, delay, showState }: { g: SteamGame; delay: number;
         href={`/dashboard/steam/game/${g.appId}`}
         className="group relative block overflow-hidden rounded-2xl border bg-[var(--color-surface)] transition hover:border-[var(--color-accent)]/50"
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={g.headerUrl} alt={g.name} className="aspect-[460/215] w-full object-cover" loading="lazy" />
+        <SteamCover appId={g.appId} src={g.headerUrl} iconUrl={g.iconUrl} alt={g.name} className="aspect-[460/215] w-full object-cover" />
         {showState && (
           <span
             className="absolute right-2 top-2 flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold backdrop-blur"

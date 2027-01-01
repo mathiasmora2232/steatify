@@ -57,6 +57,7 @@ import {
   MarketRow,
   GameCard,
 } from '@/components/steam/SteamWidgets';
+import { SteamCover } from '@/components/steam/SteamCover';
 
 type LibFilter = 'all' | 'played' | 'unplayed' | 'hours' | 'abandoned';
 
@@ -642,8 +643,7 @@ export default function SteamPage() {
             className="group relative flex items-center gap-4 overflow-hidden rounded-3xl border bg-[var(--color-surface)] p-4 transition hover:border-[#fbbf24]/40"
           >
             <span className="absolute inset-y-0 left-0 w-1" style={{ background: 'linear-gradient(#fbbf24,#f59e0b)' }} />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={hiddenGem.headerUrl} alt="" className="h-20 w-36 shrink-0 rounded-xl object-cover" />
+            <SteamCover appId={hiddenGem.appId} src={hiddenGem.headerUrl} iconUrl={hiddenGem.iconUrl} alt={hiddenGem.name} className="h-20 w-36 shrink-0 rounded-xl object-cover" />
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#fbbf24]">
                 <Gem className="h-3.5 w-3.5" /> Joya oculta

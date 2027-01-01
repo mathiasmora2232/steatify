@@ -31,6 +31,7 @@ import { CountUp } from '@/components/CountUp';
 import { playtimeLabel, steamGameState, STEAM_GAME_STATE, stateReason, daysSince } from '@/lib/steam-derive';
 import { gameInsight } from '@/lib/game-insight';
 import { fecha } from '@/lib/format';
+import { SteamCover } from '@/components/steam/SteamCover';
 
 const fmtDate = (iso: string) => fecha(iso, { dateStyle: 'long' });
 
@@ -146,8 +147,7 @@ export default function SteamGamePage() {
         className="relative mb-6 overflow-hidden rounded-3xl border"
         style={{ boxShadow: `0 0 60px -20px ${accent}` }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={g.headerUrl} alt="" className="h-56 w-full object-cover sm:h-64" />
+        <SteamCover appId={g.appId} src={g.headerUrl} iconUrl={g.iconUrl} alt={g.name} loading="eager" className="h-56 w-full object-cover sm:h-64" />
         <div
           className="absolute inset-0"
           style={{

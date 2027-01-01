@@ -16,6 +16,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { api, type SteamGame } from '@/lib/api';
+import { SteamCover } from '@/components/steam/SteamCover';
 import {
   gameState,
   isObsession,
@@ -415,11 +416,11 @@ function LibraryCard({
         className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] transition hover:border-[var(--color-accent)]/50 hover:shadow-[0_8px_30px_-12px_rgba(29,185,84,0.35)]"
       >
         <div className="relative overflow-hidden">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          <SteamCover
+            appId={g.appId}
             src={g.headerUrl}
+            iconUrl={g.iconUrl}
             alt={g.name}
-            loading="lazy"
             className="aspect-[460/215] w-full object-cover transition duration-500 group-hover:scale-105"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[var(--color-surface)] via-transparent to-transparent" />

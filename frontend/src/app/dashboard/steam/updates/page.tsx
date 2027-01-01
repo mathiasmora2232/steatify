@@ -22,6 +22,7 @@ import { api, type SteamUpdateFeedItem, type SteamUpdateGameSummary } from '@/li
 import { CountUp } from '@/components/CountUp';
 import { daysSince } from '@/lib/steam-derive';
 import { fecha } from '@/lib/format';
+import { SteamCover } from '@/components/steam/SteamCover';
 
 type Tab = 'games' | 'feed';
 type Filter = 'all' | 'missed' | 'tracked' | 'recent';
@@ -316,8 +317,7 @@ export default function SteamUpdatesPage() {
                 className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-[var(--color-surface-2)]/30 p-3"
               >
                 <Link href={`/dashboard/steam/game/${g.appId}`} className="flex min-w-0 items-center gap-3">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={g.headerUrl} alt="" className="h-11 w-20 shrink-0 rounded-lg object-cover" />
+                  <SteamCover appId={g.appId} src={g.headerUrl} iconUrl={g.iconUrl} alt={g.name} className="h-11 w-20 shrink-0 rounded-lg object-cover" />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-white">{g.name}</p>
                     <p className="text-xs text-[var(--color-muted)]">
@@ -416,8 +416,7 @@ function GameUpdateRow({
       className="flex flex-col gap-3 rounded-3xl border bg-[var(--color-surface)] p-4 transition hover:border-[var(--color-accent)]/30 sm:flex-row sm:items-center"
     >
       <Link href={`/dashboard/steam/game/${g.appId}`} className="flex min-w-0 flex-1 items-center gap-4">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={g.headerUrl} alt="" className="h-16 w-28 shrink-0 rounded-xl object-cover" />
+        <SteamCover appId={g.appId} src={g.headerUrl} iconUrl={g.iconUrl} alt={g.name} className="h-16 w-28 shrink-0 rounded-xl object-cover" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <p className="truncate text-base font-bold text-white">{g.name}</p>
@@ -494,8 +493,7 @@ function FeedRow({ item, delay }: { item: SteamUpdateFeedItem; delay: number }) 
       className="flex flex-col gap-3 rounded-3xl border bg-[var(--color-surface)] p-4 sm:flex-row sm:items-start"
     >
       <Link href={`/dashboard/steam/game/${item.appId}`} className="shrink-0">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={item.headerUrl} alt="" className="h-16 w-28 rounded-xl object-cover" />
+        <SteamCover appId={item.appId} src={item.headerUrl} alt={item.gameName} className="h-16 w-28 rounded-xl object-cover" />
       </Link>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">

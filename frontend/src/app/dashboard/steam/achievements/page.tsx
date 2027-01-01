@@ -20,6 +20,7 @@ import {
 import { api, type SteamAchievementGameSummary, type SteamAchievementTimelineItem } from '@/lib/api';
 import { CountUp } from '@/components/CountUp';
 import { fecha } from '@/lib/format';
+import { SteamCover } from '@/components/steam/SteamCover';
 
 type Tab = 'history' | 'games';
 type Filter = 'all' | 'perfect' | 'progress' | 'rare';
@@ -351,8 +352,7 @@ export default function SteamAchievementsPage() {
                 className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-[var(--color-surface-2)]/30 p-3"
               >
                 <Link href={`/dashboard/steam/game/${g.appId}`} className="flex min-w-0 items-center gap-3">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={g.headerUrl} alt="" className="h-11 w-20 shrink-0 rounded-lg object-cover" />
+                  <SteamCover appId={g.appId} src={g.headerUrl} iconUrl={g.iconUrl} alt={g.name} className="h-11 w-20 shrink-0 rounded-lg object-cover" />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-white">{g.name}</p>
                     <p className="text-xs text-[var(--color-muted)]">{g.hoursForever}h jugadas</p>
@@ -466,8 +466,7 @@ function GameRow({ g, delay }: { g: SteamAchievementGameSummary; delay: number }
         href={`/dashboard/steam/game/${g.appId}`}
         className="flex flex-col gap-3 rounded-3xl border bg-[var(--color-surface)] p-4 transition hover:border-[var(--color-accent)]/35 sm:flex-row sm:items-center"
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={g.headerUrl} alt="" className="h-16 w-28 shrink-0 rounded-xl object-cover" />
+        <SteamCover appId={g.appId} src={g.headerUrl} alt={g.name} className="h-16 w-28 shrink-0 rounded-xl object-cover" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <p className="truncate text-base font-bold text-white">{g.name}</p>

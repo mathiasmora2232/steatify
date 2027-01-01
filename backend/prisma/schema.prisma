@@ -545,9 +545,10 @@ model SteamAccount {
 
 model SteamGame {
   id          String   @id @default(cuid())
-  appId       Int      @unique
-  name        String
-  iconUrl     String?
+  appId                 Int      @unique
+  name                  String
+  iconUrl               String?
+  headerUrl             String? // authoritative header_image from Steam store API (hashed CDN)
   genres          String[] @default([]) // from the Steam store API (Action, RPG, Strategy…)
   genresAt        DateTime? // when store details were last fetched (null = not yet enriched)
   metacritic      Int? // metacritic score 0-100 (quality signal for pendingScore)

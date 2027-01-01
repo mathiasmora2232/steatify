@@ -211,9 +211,18 @@ export class SteamApiService {
     recommendations: number | null;
     priceCents: number | null;
     isFree: boolean | null;
+    headerImage: string | null;
     rateLimited: boolean;
   }> {
-    const empty = { genres: [], metacritic: null, recommendations: null, priceCents: null, isFree: null, rateLimited: false };
+    const empty = {
+      genres: [],
+      metacritic: null,
+      recommendations: null,
+      priceCents: null,
+      isFree: null,
+      headerImage: null,
+      rateLimited: false,
+    };
     try {
       const { data } = await axios.get<
         Record<
@@ -222,6 +231,7 @@ export class SteamApiService {
             success: boolean;
             data?: {
               is_free?: boolean;
+              header_image?: string;
               genres?: { description: string }[];
               metacritic?: { score?: number };
               recommendations?: { total?: number };
@@ -242,6 +252,7 @@ export class SteamApiService {
         recommendations: d.recommendations?.total ?? null,
         priceCents: d.is_free ? 0 : (d.price_overview?.final ?? null),
         isFree: d.is_free ?? null,
+        headerImage: d.header_image ?? null,
         rateLimited: false,
       };
     } catch (e) {

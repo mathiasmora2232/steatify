@@ -608,6 +608,7 @@ export class SteamService {
           recommendations: d.recommendations,
           priceCents: d.priceCents,
           isFree: d.isFree,
+          headerUrl: d.headerImage ?? undefined,
           genresAt: new Date(),
         },
       });
@@ -722,6 +723,7 @@ export class SteamService {
       appId: number;
       name: string;
       iconUrl: string | null;
+      headerUrl?: string | null;
       genres?: string[];
       metacritic?: number | null;
       recommendations?: number | null;
@@ -734,7 +736,7 @@ export class SteamService {
       appId: r.game.appId,
       name: r.game.name,
       iconUrl: r.game.iconUrl,
-      headerUrl: `https://cdn.cloudflare.steamstatic.com/steam/apps/${r.game.appId}/header.jpg`,
+      headerUrl: r.game.headerUrl ?? `https://cdn.cloudflare.steamstatic.com/steam/apps/${r.game.appId}/header.jpg`,
       hoursForever: Math.round((r.playtimeForever / 60) * 10) / 10,
       hours2Weeks: Math.round((r.playtime2Weeks / 60) * 10) / 10,
       lastPlayedAt: r.lastPlayedAt,

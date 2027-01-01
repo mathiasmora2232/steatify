@@ -315,7 +315,7 @@ export class SteamAchievementsService {
       this.prisma.userGame.count({ where: { userId, game: { achievementsCheckedAt: { not: null } } } }),
       this.prisma.userGame.findMany({
         where: { userId, game: { totalAchievements: { gt: 0 } } },
-        include: { game: { select: { appId: true, name: true, totalAchievements: true, achievementsCheckedAt: true } } },
+        include: { game: { select: { appId: true, name: true, headerUrl: true, totalAchievements: true, achievementsCheckedAt: true } } },
       }),
       this.prisma.$queryRaw<Array<{ month: string; count: number }>>`
         SELECT TO_CHAR(DATE_TRUNC('month', "unlockedAt"), 'YYYY-MM') AS month,
@@ -331,7 +331,7 @@ export class SteamAchievementsService {
         take: 100,
         include: {
           achievement: {
-            include: { game: { select: { appId: true, name: true } } },
+            include: { game: { select: { appId: true, name: true, headerUrl: true } } },
           },
         },
       }),
@@ -341,7 +341,7 @@ export class SteamAchievementsService {
         take: 8,
         include: {
           achievement: {
-            include: { game: { select: { appId: true, name: true } } },
+            include: { game: { select: { appId: true, name: true, headerUrl: true } } },
           },
         },
       }),
@@ -364,7 +364,7 @@ export class SteamAchievementsService {
         return {
           appId: ug.game.appId,
           name: ug.game.name,
-          headerUrl: `https://cdn.cloudflare.steamstatic.com/steam/apps/${ug.game.appId}/header.jpg`,
+          headerUrl: ug.game.headerUrl ?? `https://cdn.cloudflare.steamstatic.com/steam/apps/${ug.game.appId}/header.jpg`,
           hoursForever: Math.round((ug.playtimeForever / 60) * 10) / 10,
           lastPlayedAt: ug.lastPlayedAt,
           unlocked,
@@ -388,7 +388,7 @@ export class SteamAchievementsService {
       unlockedAt: r.unlockedAt,
       appId: r.achievement.game.appId,
       gameName: r.achievement.game.name,
-      headerUrl: `https://cdn.cloudflare.steamstatic.com/steam/apps/${r.achievement.game.appId}/header.jpg`,
+      headerUrl: r.achievement.game.headerUrl ?? `https://cdn.cloudflare.steamstatic.com/steam/apps/${r.achievement.game.appId}/header.jpg`,
     });
 
     const rarest = rarestRows.map(mapUnlock);
