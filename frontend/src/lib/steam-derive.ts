@@ -148,8 +148,9 @@ const GAMER_TYPE_META: Record<GamerTypeKey, { label: string; tagline: string; co
 
 /**
  * Scores the ADN Gamer archetypes from real metrics and returns the dominant one
- * plus the full ranked breakdown. `resumed` (from /steam/momentum) feeds
- * Retomador; without it that archetype simply scores low (not invented).
+ * plus the full ranked breakdown. Uses real Steam achievement completion when
+ * synced, weighted genre hours (preventing multi-tag double-counting), and
+ * normalized Shannon entropy for Explorador so it doesn't saturate at 100.
  */
 export function gamerType(
   stats: SteamStats,
@@ -160,24 +161,89 @@ export function gamerType(
   const games = stats.gameCount || 1;
   const played = stats.playedCount || 0;
   const unplayed = stats.unplayedCount || 0;
-  const totalGenreH = genres.reduce((s, x) => s + x.hours, 0) || 1;
-  const share = (set: Set<string>) => genres.filter((x) => set.has(x.genre)).reduce((s, x) => s + x.hours, 0) / totalGenreH;
-  const distinctGenres = new Set(library.flatMap((g) => g.genres ?? [])).size;
-  const completed = library.filter((g) => g.hoursForever >= COMPLETED_HOURS).length;
   const recent = stats.recentGames.length;
 
+  // Weighted genre hours from library (prevents a 5-tag game counting 5x).
+  const weighted = new Map<string, number>();
+  let totalWeightedH = 0;
+  for (const g of library) {
+    if (g.hoursForever <= 0 || !g.genres?.length) continue;
+    const w = g.hoursForever / g.genres.length;
+    totalWeightedH += g.hoursForever;
+    for (const genre of g.genres) {
+      weighted.set(genre, (weighted.get(genre) ?? 0) + w);
+    }
+  }
+  const hasWeighted = totalWeightedH > 0;
+  const fallbackTotal = genres.reduce((s, x) => s + x.hours, 0) || 1;
+  const share = (set: Set<string>) => {
+    if (hasWeighted) {
+      let sum = 0;
+      for (const [k, v] of weighted) if (set.has(k)) sum += v;
+      return sum / totalWeightedH;
+    }
+    return genres.filter((x) => set.has(x.genre)).reduce((s, x) => s + x.hours, 0) / fallbackTotal;
+  };
+
+  // Effective number of genres played (exp of Shannon entropy) avoids capping at 100.
+  let effectiveGenres = 0;
+  if (hasWeighted && weighted.size > 0) {
+    let entropy = 0;
+    for (const v of weighted.values()) {
+      const p = v / totalWeightedH;
+      if (p > 0) entropy -= p * Math.log(p);
+    }
+    effectiveGenres = Math.exp(entropy);
+  } else {
+    effectiveGenres = new Set(library.flatMap((g) => g.genres ?? [])).size * 0.5;
+  }
+
+  // Real Steam achievements when available, falling back to >=20h proxy.
+  const withAch = library.filter((g) => g.achievementsPct != null && (g.totalAchievements ?? 0) > 0);
+  const perfectGames = withAch.filter((g) => (g.achievementsPct ?? 0) >= 100).length;
+  const avgAchPct =
+    withAch.length > 0 ? withAch.reduce((s, g) => s + (g.achievementsPct ?? 0), 0) / withAch.length : 0;
+  const completed = library.filter((g) => g.hoursForever >= COMPLETED_HOURS).length;
+  const completistaScore =
+    withAch.length >= 3
+      ? clamp(avgAchPct * 0.75 + perfectGames * 8 + (completed / Math.max(1, played)) * 20)
+      : clamp((completed / Math.max(1, played)) * 120 + completed * 1.2);
+
+  // Separate Coleccionista (library breadth/size) from Backlog Master (untouched pile).
+  const unplayedRatio = unplayed / games;
+  const distinctGenres = hasWeighted ? weighted.size : new Set(library.flatMap((g) => g.genres ?? [])).size;
+
+  const sat = (val: number, half: number) => (val <= 0 ? 0 : clamp((val / (val + half)) * 100));
+
   const scores: Record<GamerTypeKey, number> = {
-    constructor: clamp(share(BUILD_GENRES) * 180),
-    completista: clamp((completed / Math.max(1, played)) * 140 + completed * 1.5),
-    competitivo: clamp(share(COMPETE_GENRES) * 150 + recent * 5),
-    explorador: clamp(distinctGenres * 7 + games / 12),
-    coleccionista: clamp(games / 4 + (unplayed / games) * 60),
-    backlogMaster: clamp((unplayed / games) * 130 + unplayed / 6),
-    retomador: clamp(resumed * 22 + recent * 4),
+    constructor: clamp(share(BUILD_GENRES) * 165),
+    completista: completistaScore,
+    competitivo: clamp(share(COMPETE_GENRES) * 145 + Math.min(20, recent * 4)),
+    explorador: clamp(sat(effectiveGenres, 5.5) * 0.8 + sat(played, 60) * 0.2),
+    coleccionista: clamp(sat(games, 180) * 0.75 + sat(distinctGenres, 10) * 0.25),
+    backlogMaster: clamp(unplayedRatio * 95 + sat(unplayed, 90) * 0.2),
+    retomador: clamp(sat(resumed, 2.5) * 0.8 + Math.min(20, recent * 4)),
   };
 
   const ranked = (Object.keys(scores) as GamerTypeKey[])
-    .map((key) => ({ key, ...GAMER_TYPE_META[key], score: scores[key], reason: gamerTypeReason(key, { completed, played, unplayed, games, distinctGenres, buildShare: share(BUILD_GENRES), competeShare: share(COMPETE_GENRES), resumed }) }))
+    .map((key) => ({
+      key,
+      ...GAMER_TYPE_META[key],
+      score: scores[key],
+      reason: gamerTypeReason(key, {
+        completed,
+        played,
+        unplayed,
+        games,
+        distinctGenres,
+        buildShare: share(BUILD_GENRES),
+        competeShare: share(COMPETE_GENRES),
+        resumed,
+        perfectGames,
+        avgAchPct: Math.round(avgAchPct),
+        hasAch: withAch.length >= 3,
+      }),
+    }))
     .sort((a, b) => b.score - a.score);
 
   return { top: ranked[0], ranked };
@@ -185,20 +251,34 @@ export function gamerType(
 
 function gamerTypeReason(
   key: GamerTypeKey,
-  m: { completed: number; played: number; unplayed: number; games: number; distinctGenres: number; buildShare: number; competeShare: number; resumed: number },
+  m: {
+    completed: number;
+    played: number;
+    unplayed: number;
+    games: number;
+    distinctGenres: number;
+    buildShare: number;
+    competeShare: number;
+    resumed: number;
+    perfectGames: number;
+    avgAchPct: number;
+    hasAch: boolean;
+  },
 ): string {
   const pct = (x: number) => `${Math.round(x * 100)}%`;
   switch (key) {
     case 'constructor':
-      return `${pct(m.buildShare)} de tus horas son de estrategia y simulación.`;
+      return `${pct(m.buildShare)} de tu tiempo efectivo es de estrategia y simulación.`;
     case 'completista':
-      return `${m.completed} juegos llevados a +${COMPLETED_HOURS}h (${pct(m.completed / Math.max(1, m.played))} de los que juegas).`;
+      return m.hasAch
+        ? `${m.avgAchPct}% de logros de media y ${m.perfectGames} juego(s) al 100%.`
+        : `${m.completed} juegos llevados a +${COMPLETED_HOURS}h (${pct(m.completed / Math.max(1, m.played))} de los que juegas).`;
     case 'competitivo':
-      return `${pct(m.competeShare)} de tus horas en géneros de acción y competitivos.`;
+      return `${pct(m.competeShare)} de tu tiempo efectivo en acción y competitivos.`;
     case 'explorador':
-      return `${m.distinctGenres} géneros distintos en ${m.games} juegos. Variedad pura.`;
+      return `${m.distinctGenres} géneros distintos en ${m.games} juegos con distribución variada.`;
     case 'coleccionista':
-      return `${m.games} juegos en tu biblioteca, ${pct(m.unplayed / m.games)} sin abrir.`;
+      return `Biblioteca de ${m.games} juegos repartidos en ${m.distinctGenres} géneros.`;
     case 'backlogMaster':
       return `${m.unplayed} juegos sin tocar (${pct(m.unplayed / m.games)} de tu colección).`;
     case 'retomador':

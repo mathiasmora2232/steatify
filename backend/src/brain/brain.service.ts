@@ -112,7 +112,7 @@ export class BrainService {
         COUNT(DISTINCT "trackId")::int AS tracks,
         COUNT(*) FILTER (WHERE EXTRACT(HOUR FROM "playedAt" + (${tz} || ' minutes')::interval) >= 22
                             OR EXTRACT(HOUR FROM "playedAt" + (${tz} || ' minutes')::interval) < 6)::int AS night,
-        COUNT(DISTINCT date_trunc('day', "playedAt"))::int AS days
+        COUNT(DISTINCT date_trunc('day', "playedAt" + (${tz} || ' minutes')::interval))::int AS days
       FROM listening_history
       WHERE "userId" = ${userId} AND "playedAt" >= now() - (${toDays} || ' days')::interval AND "playedAt" < now() - (${fromDays} || ' days')::interval
     `;
@@ -132,14 +132,17 @@ export class BrainService {
 
   // ── gaming stage change ──────────────────────────────────────────────────────
   private async gamingDetection(userId: string): Promise<Detection | null> {
+    // Divide playtime across a game's genres so multi-tagged titles don't double-count.
     const recent = await this.prisma.$queryRaw<Array<{ genre: string; h: number }>>`
-      SELECT unnest(g.genres) AS genre, (SUM(ug."playtime2Weeks") / 60.0)::float AS h
+      SELECT unnest(g.genres) AS genre,
+             (SUM(ug."playtime2Weeks"::float / GREATEST(array_length(g.genres, 1), 1)) / 60.0)::float AS h
       FROM user_games ug JOIN steam_games g ON g.id = ug."gameId"
       WHERE ug."userId" = ${userId} AND ug."playtime2Weeks" > 0 AND array_length(g.genres, 1) > 0
       GROUP BY 1
     `;
     const allTime = await this.prisma.$queryRaw<Array<{ genre: string; h: number }>>`
-      SELECT unnest(g.genres) AS genre, (SUM(ug."playtimeForever") / 60.0)::float AS h
+      SELECT unnest(g.genres) AS genre,
+             (SUM(ug."playtimeForever"::float / GREATEST(array_length(g.genres, 1), 1)) / 60.0)::float AS h
       FROM user_games ug JOIN steam_games g ON g.id = ug."gameId"
       WHERE ug."userId" = ${userId} AND ug."playtimeForever" > 0 AND array_length(g.genres, 1) > 0
       GROUP BY 1
@@ -167,24 +170,24 @@ export class BrainService {
     const rows = await this.prisma.$queryRaw<
       Array<{ ym: string; plays: number; minutes: number; artists: number; tracks: number; night: number; days: number }>
     >`
-      SELECT to_char(date_trunc('month', "playedAt"), 'YYYY-MM') AS ym,
+      SELECT to_char(date_trunc('month', "playedAt" + (${tz} || ' minutes')::interval), 'YYYY-MM') AS ym,
         COUNT(*)::int AS plays,
         (COALESCE(SUM("msPlayed"), 0) / 60000.0)::float AS minutes,
         COUNT(DISTINCT "artistId")::int AS artists,
         COUNT(DISTINCT "trackId")::int AS tracks,
         COUNT(*) FILTER (WHERE EXTRACT(HOUR FROM "playedAt" + (${tz} || ' minutes')::interval) >= 22
                             OR EXTRACT(HOUR FROM "playedAt" + (${tz} || ' minutes')::interval) < 6)::int AS night,
-        COUNT(DISTINCT date_trunc('day', "playedAt"))::int AS days
+        COUNT(DISTINCT date_trunc('day', "playedAt" + (${tz} || ' minutes')::interval))::int AS days
       FROM listening_history
       WHERE "userId" = ${userId}
-        AND "playedAt" >= date_trunc('month', now()) - ((${months} - 1) || ' months')::interval
+        AND "playedAt" + (${tz} || ' minutes')::interval >= date_trunc('month', now() + (${tz} || ' minutes')::interval) - ((${months} - 1) || ' months')::interval
       GROUP BY 1 ORDER BY 1
     `;
 
-    // New artists discovered in each month = artists whose first-ever play lands there.
+    // New artists discovered in each month = artists whose first-ever play lands there (local tz).
     const naRows = await this.prisma.$queryRaw<Array<{ ym: string; n: number }>>`
       SELECT to_char(fm, 'YYYY-MM') AS ym, COUNT(*)::int AS n FROM (
-        SELECT "artistId", date_trunc('month', MIN("playedAt")) AS fm
+        SELECT "artistId", date_trunc('month', MIN("playedAt" + (${tz} || ' minutes')::interval)) AS fm
         FROM listening_history WHERE "userId" = ${userId} AND "artistId" IS NOT NULL GROUP BY 1
       ) f GROUP BY 1
     `;
@@ -192,7 +195,7 @@ export class BrainService {
 
     const taRows = await this.prisma.$queryRaw<Array<{ ym: string; name: string }>>`
       SELECT DISTINCT ON (ym) ym, name FROM (
-        SELECT to_char(date_trunc('month', lh."playedAt"), 'YYYY-MM') AS ym, a.name, COUNT(*) AS c
+        SELECT to_char(date_trunc('month', lh."playedAt" + (${tz} || ' minutes')::interval), 'YYYY-MM') AS ym, a.name, COUNT(*) AS c
         FROM listening_history lh JOIN artists a ON a.id = lh."artistId"
         WHERE lh."userId" = ${userId} AND lh."artistId" IS NOT NULL
         GROUP BY 1, 2
@@ -248,35 +251,46 @@ export class BrainService {
   }
 
   private async monthSnapshot(userId: string, ym: string, tz: number): Promise<PeriodSnapshot> {
-    const [agg] = await this.prisma.$queryRaw<Array<{ plays: number; minutes: number; artists: number; tracks: number; night: number; days: number; newartists: number }>>`
+    const [agg] = await this.prisma.$queryRaw<Array<{ plays: number; minutes: number; artists: number; tracks: number; night: number; days: number }>>`
       SELECT COUNT(*)::int AS plays, (COALESCE(SUM("msPlayed"), 0) / 60000.0)::float AS minutes,
         COUNT(DISTINCT "artistId")::int AS artists, COUNT(DISTINCT "trackId")::int AS tracks,
         COUNT(*) FILTER (WHERE EXTRACT(HOUR FROM "playedAt" + (${tz} || ' minutes')::interval) >= 22
                             OR EXTRACT(HOUR FROM "playedAt" + (${tz} || ' minutes')::interval) < 6)::int AS night,
-        COUNT(DISTINCT date_trunc('day', "playedAt"))::int AS days,
-        0 AS newartists
-      FROM listening_history WHERE "userId" = ${userId} AND to_char(date_trunc('month', "playedAt"), 'YYYY-MM') = ${ym}
+        COUNT(DISTINCT date_trunc('day', "playedAt" + (${tz} || ' minutes')::interval))::int AS days
+      FROM listening_history
+      WHERE "userId" = ${userId}
+        AND to_char(date_trunc('month', "playedAt" + (${tz} || ' minutes')::interval), 'YYYY-MM') = ${ym}
     `;
     if (!agg || agg.plays === 0) {
       return { ym, hasData: false, plays: 0, minutes: 0, uniqueArtists: 0, topArtist: null, topTrack: null, topAlbum: null, archetype: { key: 'none', label: 'Sin datos', emoji: '🌫️' } };
     }
+    const [newArtistRow] = await this.prisma.$queryRaw<Array<{ c: number }>>`
+      SELECT COUNT(*)::int AS c FROM (
+        SELECT "artistId"
+        FROM listening_history
+        WHERE "userId" = ${userId} AND "artistId" IS NOT NULL
+        GROUP BY "artistId"
+        HAVING to_char(date_trunc('month', MIN("playedAt" + (${tz} || ' minutes')::interval)), 'YYYY-MM') = ${ym}
+      ) x
+    `;
+    const newArtists = newArtistRow?.c ?? 0;
     const [topArtist] = await this.prisma.$queryRaw<Array<{ id: string; name: string }>>`
       SELECT lh."artistId" AS id, a.name FROM listening_history lh JOIN artists a ON a.id = lh."artistId"
-      WHERE lh."userId" = ${userId} AND lh."artistId" IS NOT NULL AND to_char(date_trunc('month', lh."playedAt"), 'YYYY-MM') = ${ym}
+      WHERE lh."userId" = ${userId} AND lh."artistId" IS NOT NULL AND to_char(date_trunc('month', lh."playedAt" + (${tz} || ' minutes')::interval), 'YYYY-MM') = ${ym}
       GROUP BY lh."artistId", a.name ORDER BY COUNT(*) DESC LIMIT 1
     `;
     const [topTrack] = await this.prisma.$queryRaw<Array<{ id: string; name: string; image: string | null }>>`
       SELECT lh."trackId" AS id, t.name, al."imageUrl" AS image FROM listening_history lh JOIN tracks t ON t.id = lh."trackId"
       LEFT JOIN albums al ON al.id = t."albumId"
-      WHERE lh."userId" = ${userId} AND to_char(date_trunc('month', lh."playedAt"), 'YYYY-MM') = ${ym}
+      WHERE lh."userId" = ${userId} AND to_char(date_trunc('month', lh."playedAt" + (${tz} || ' minutes')::interval), 'YYYY-MM') = ${ym}
       GROUP BY lh."trackId", t.name, al."imageUrl" ORDER BY COUNT(*) DESC LIMIT 1
     `;
     const [topAlbum] = await this.prisma.$queryRaw<Array<{ name: string; image: string | null }>>`
       SELECT al.name, al."imageUrl" AS image FROM listening_history lh JOIN tracks t ON t.id = lh."trackId" JOIN albums al ON al.id = t."albumId"
-      WHERE lh."userId" = ${userId} AND to_char(date_trunc('month', lh."playedAt"), 'YYYY-MM') = ${ym}
+      WHERE lh."userId" = ${userId} AND to_char(date_trunc('month', lh."playedAt" + (${tz} || ' minutes')::interval), 'YYYY-MM') = ${ym}
       GROUP BY al.name, al."imageUrl" ORDER BY COUNT(*) DESC LIMIT 1
     `;
-    const archetype = musicArchetype({ plays: agg.plays, artists: agg.artists, tracks: agg.tracks, night: agg.night, days: agg.days, newArtists: agg.newartists });
+    const archetype = musicArchetype({ plays: agg.plays, artists: agg.artists, tracks: agg.tracks, night: agg.night, days: agg.days, newArtists });
 
     return {
       ym,

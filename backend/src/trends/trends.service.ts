@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { estimateReturnProb, momentumScore } from './trends-scoring.util';
 
 export interface ArtistStock {
   name: string;
@@ -83,18 +84,21 @@ export class TrendsService {
     comebacks: Array<{ name: string; imageUrl: string | null; daysAway: number; oldPlays: number; newPlays: number; score: number }>;
   }> {
     const days = Math.min(365, Math.max(1, Math.round(windowDays)));
+    const tz =
+      (await this.prisma.user.findUnique({ where: { id: userId }, select: { tzOffset: true } }))?.tzOffset ?? 0;
     const [streakRows, fadingRows, comebackRows] = await Promise.all([
-      this.prisma.$queryRaw<Array<{ ym: string; name: string; imageUrl: string | null; rn: number }>>`
+      this.prisma.$queryRaw<Array<{ artistId: string; ym: string; name: string; imageUrl: string | null; rn: number }>>`
         WITH monthly AS (
-          SELECT date_trunc('month', lh."playedAt") AS m, a.name, a."imageUrl", COUNT(*) AS c
+          SELECT date_trunc('month', lh."playedAt" + (${tz} || ' minutes')::interval) AS m,
+                 a.id AS "artistId", a.name, a."imageUrl", COUNT(*) AS c
           FROM listening_history lh JOIN artists a ON a.id = lh."artistId"
           WHERE lh."userId" = ${userId} AND lh."artistId" IS NOT NULL
-          GROUP BY 1, a.name, a."imageUrl"
+          GROUP BY 1, a.id, a.name, a."imageUrl"
         ),
         ranked AS (
-          SELECT m, name, "imageUrl", ROW_NUMBER() OVER (PARTITION BY m ORDER BY c DESC) AS rn FROM monthly
+          SELECT m, "artistId", name, "imageUrl", ROW_NUMBER() OVER (PARTITION BY m ORDER BY c DESC) AS rn FROM monthly
         )
-        SELECT to_char(m, 'YYYY-MM') AS ym, name, "imageUrl", rn::int AS rn FROM ranked
+        SELECT to_char(m, 'YYYY-MM') AS ym, "artistId", name, "imageUrl", rn::int AS rn FROM ranked
       `,
       this.prisma.$queryRaw<Array<{ name: string; imageUrl: string | null; recent: number; prior: number }>>`
         SELECT a.name, a."imageUrl",
@@ -126,15 +130,15 @@ export class TrendsService {
       `,
     ]);
 
-    // Build consecutive streaks ending at the most recent month.
+    // Build consecutive streaks ending at the most recent month (keyed by artistId).
     const months = [...new Set(streakRows.map((r) => r.ym))].sort();
     const latest = months[months.length - 1];
-    const presentBy = new Map<string, { img: string | null; set: Set<string>; top3: Set<string> }>();
+    const presentBy = new Map<string, { name: string; img: string | null; set: Set<string>; top3: Set<string> }>();
     for (const r of streakRows) {
-      const e = presentBy.get(r.name) ?? { img: r.imageUrl, set: new Set(), top3: new Set() };
+      const e = presentBy.get(r.artistId) ?? { name: r.name, img: r.imageUrl, set: new Set(), top3: new Set() };
       e.set.add(r.ym);
       if (r.rn <= 3) e.top3.add(r.ym);
-      presentBy.set(r.name, e);
+      presentBy.set(r.artistId, e);
     }
     const streakFrom = (set: Set<string>): number => {
       if (!latest || !set.has(latest)) return 0;
@@ -147,11 +151,11 @@ export class TrendsService {
     };
     const dominators: Array<{ name: string; imageUrl: string | null; months: number }> = [];
     const constants: Array<{ name: string; imageUrl: string | null; months: number }> = [];
-    for (const [name, e] of presentBy) {
+    for (const e of presentBy.values()) {
       const t3 = streakFrom(e.top3);
       const pres = streakFrom(e.set);
-      if (t3 >= 3) dominators.push({ name, imageUrl: e.img, months: t3 });
-      if (pres >= 6) constants.push({ name, imageUrl: e.img, months: pres });
+      if (t3 >= 3) dominators.push({ name: e.name, imageUrl: e.img, months: t3 });
+      if (pres >= 6) constants.push({ name: e.name, imageUrl: e.img, months: pres });
     }
     dominators.sort((a, b) => b.months - a.months);
     constants.sort((a, b) => b.months - a.months);
@@ -223,9 +227,8 @@ export class TrendsService {
         return { name: r.name, imageUrl: r.imageUrl, recent: r.recent, prior: r.prior, trendPct, direction };
       })
       .sort((a, b) => {
-        // Rising first (by %), then new, then the rest.
-        const score = (s: ArtistStock) => (s.trendPct ?? (s.direction === 'new' ? 999 : -1000));
-        return score(b) - score(a);
+        // Volume-weighted momentum: real surges beat tiny-sample percentage spikes.
+        return momentumScore(b.recent, b.prior) - momentumScore(a.recent, a.prior);
       })
       .slice(0, 20);
   }
@@ -321,7 +324,7 @@ export class TrendsService {
         return { trackId: r.trackId, recent: r.recent, prior: r.prior, trendPct };
       })
       .filter((r) => r.recent > r.prior)
-      .sort((a, b) => (b.trendPct ?? 9999) - (a.trendPct ?? 9999))
+      .sort((a, b) => momentumScore(b.recent, b.prior) - momentumScore(a.recent, a.prior))
       .slice(0, 10);
 
     const ids = [...new Set([...rising.map((r) => r.trackId), ...comebackRows.map((r) => r.trackId)])];
@@ -380,6 +383,8 @@ export class TrendsService {
    * resurrected, each dormant carrying a heuristic "probabilidad de regreso".
    */
   async graveyardCategories(userId: string) {
+    const tz =
+      (await this.prisma.user.findUnique({ where: { id: userId }, select: { tzOffset: true } }))?.tzOffset ?? 0;
     const dormantRows = await this.prisma.$queryRaw<
       Array<{ trackId: string; plays: number; days_since: number; span_days: number; peak: number; peak_month: string }>
     >`
@@ -393,7 +398,7 @@ export class TrendsService {
       peak AS (
         SELECT "trackId", MAX(c)::int AS peak, (array_agg(ym ORDER BY c DESC))[1] AS peak_month
         FROM (
-          SELECT lh."trackId", to_char(date_trunc('month', lh."playedAt"), 'YYYY-MM') AS ym, COUNT(*) AS c
+          SELECT lh."trackId", to_char(date_trunc('month', lh."playedAt" + (${tz} || ' minutes')::interval), 'YYYY-MM') AS ym, COUNT(*) AS c
           FROM listening_history lh WHERE lh."userId" = ${userId}
           GROUP BY 1, 2
         ) z WHERE "trackId" IN (SELECT "trackId" FROM t) GROUP BY "trackId"
@@ -405,9 +410,12 @@ export class TrendsService {
     `;
     const kingRows = await this.prisma.$queryRaw<Array<{ trackId: string }>>`
       SELECT DISTINCT "trackId" FROM (
-        SELECT "trackId", ROW_NUMBER() OVER (PARTITION BY date_trunc('month', "playedAt") ORDER BY COUNT(*) DESC) AS rn
+        SELECT "trackId", ROW_NUMBER() OVER (
+          PARTITION BY date_trunc('month', "playedAt" + (${tz} || ' minutes')::interval)
+          ORDER BY COUNT(*) DESC
+        ) AS rn
         FROM listening_history WHERE "userId" = ${userId}
-        GROUP BY date_trunc('month', "playedAt"), "trackId"
+        GROUP BY date_trunc('month', "playedAt" + (${tz} || ' minutes')::interval), "trackId"
       ) z WHERE rn = 1
     `;
     const endangeredRows = await this.prisma.$queryRaw<Array<{ trackId: string; plays: number; days_since: number }>>`
@@ -421,8 +429,6 @@ export class TrendsService {
 
     const kingSet = new Set(kingRows.map((r) => r.trackId));
     const meta = await this.trackMeta([...dormantRows.map((r) => r.trackId), ...endangeredRows.map((r) => r.trackId)]);
-    const prob = (plays: number, daysSince: number) =>
-      Math.max(8, Math.min(92, Math.round(75 - daysSince * 0.12 + Math.log10(plays + 1) * 10)));
 
     const legends: GraveCard[] = [];
     const flings: GraveCard[] = [];
@@ -435,7 +441,7 @@ export class TrendsService {
         daysSince: r.days_since,
         peakMonth: r.peak_month,
         peakPlays: r.peak,
-        returnProb: prob(r.plays, r.days_since),
+        returnProb: estimateReturnProb(r.plays, r.days_since, r.span_days, r.peak),
       };
       if (kingSet.has(r.trackId)) kings.push(card);
       else if (r.span_days <= 75 && r.plays >= 15) flings.push(card);
@@ -449,7 +455,7 @@ export class TrendsService {
       daysSince: r.days_since,
       peakMonth: null,
       peakPlays: r.plays,
-      returnProb: prob(r.plays, r.days_since),
+      returnProb: estimateReturnProb(r.plays, r.days_since, 0, r.plays),
     }));
 
     const resurrected = await this.prisma.musicEvent.findMany({
