@@ -16,9 +16,10 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   const config = app.get(ConfigService<Env, true>);
 
-  // Behind Vercel/Next + Railway proxies — trust X-Forwarded-For so req.ip is
-  // the real client (used for session IP logging and rate-limit keying).
-  (app.getHttpAdapter().getInstance() as { set: (k: string, v: unknown) => void }).set('trust proxy', true);
+  // Behind Cloudflare/Nginx/Railway — trust a fixed hop count so X-Forwarded-For
+  // can't be spoofed by clients against ProxyThrottlerGuard.
+  const trustProxy = config.get('TRUST_PROXY_HOPS', { infer: true }) ?? 1;
+  (app.getHttpAdapter().getInstance() as { set: (k: string, v: unknown) => void }).set('trust proxy', trustProxy);
 
   app.setGlobalPrefix('api');
   app.use(helmet());

@@ -3,8 +3,8 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import useSWR from 'swr';
+import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
-import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   ArrowLeft,
   Award,
@@ -22,6 +22,11 @@ import { CountUp } from '@/components/CountUp';
 import { fecha } from '@/lib/format';
 import { SteamCover } from '@/components/steam/SteamCover';
 
+const AchievementsMonthlyChart = dynamic(() => import('@/components/steam/AchievementsMonthlyChart'), {
+  ssr: false,
+  loading: () => <div className="h-52 w-full animate-pulse rounded-2xl bg-[var(--color-surface-2)]/40" />,
+});
+
 type Tab = 'history' | 'games';
 type Filter = 'all' | 'perfect' | 'progress' | 'rare';
 
@@ -31,11 +36,6 @@ function rarityColor(pct: number | null): string {
   if (pct < 15) return '#a78bfa'; // rare
   if (pct < 35) return '#38bdf8'; // uncommon
   return '#34d399';
-}
-
-function fmtMonth(ym: string): string {
-  const [y, m] = ym.split('-').map(Number);
-  return new Date(y, m - 1).toLocaleDateString('es', { month: 'short', year: '2-digit' });
 }
 
 export default function SteamAchievementsPage() {
@@ -196,32 +196,7 @@ export default function SteamAchievementsPage() {
           <h2 className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-[var(--color-muted)]">
             <History className="h-4 w-4 text-[var(--color-accent)]" /> Histórico mensual de desbloqueos
           </h2>
-          <div className="h-52 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={monthly.slice(-24)}>
-                <XAxis
-                  dataKey="month"
-                  tickFormatter={fmtMonth}
-                  tick={{ fill: '#8b8f9c', fontSize: 10 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis tick={{ fill: '#8b8f9c', fontSize: 10 }} axisLine={false} tickLine={false} width={32} />
-                <Tooltip
-                  cursor={{ fill: 'rgba(255,255,255,0.04)' }}
-                  contentStyle={{
-                    background: '#141720',
-                    border: '1px solid #262b38',
-                    borderRadius: 12,
-                    fontSize: 12,
-                  }}
-                  labelFormatter={(label) => fmtMonth(String(label))}
-                  formatter={(value: unknown) => [`${String(value)} logros`, 'Desbloqueados']}
-                />
-                <Bar dataKey="count" fill="#f59e0b" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          <AchievementsMonthlyChart data={monthly} />
         </section>
       )}
 

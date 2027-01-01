@@ -15,6 +15,9 @@ const envSchema = z.object({
 
   REDIS_HOST: z.string().default('localhost'),
   REDIS_PORT: z.coerce.number().default(6379),
+  REDIS_URL: z.string().optional(),
+  REDIS_PASSWORD: z.string().optional(),
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).optional(),
 
   JWT_SECRET: z.string().min(16),
   JWT_ACCESS_TTL: z.coerce.number().default(900),

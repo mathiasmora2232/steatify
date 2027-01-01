@@ -32,6 +32,7 @@ import { playtimeLabel, steamGameState, STEAM_GAME_STATE, stateReason, daysSince
 import { gameInsight } from '@/lib/game-insight';
 import { fecha } from '@/lib/format';
 import { SteamCover } from '@/components/steam/SteamCover';
+import { useImageColor } from '@/lib/useImageColor';
 
 const fmtDate = (iso: string) => fecha(iso, { dateStyle: 'long' });
 
@@ -57,6 +58,9 @@ export default function SteamGamePage() {
   const [togglingTrack, setTogglingTrack] = useState(false);
   const [achFilter, setAchFilter] = useState<'all' | 'unlocked' | 'locked'>('all');
   const [refreshingAch, setRefreshingAch] = useState(false);
+
+  const fallbackAccent = g ? STEAM_GAME_STATE[steamGameState(g)].color : '#1db954';
+  const coverAccent = useImageColor(g?.headerUrl, fallbackAccent);
 
   async function refreshAch() {
     setRefreshingAch(true);
@@ -126,7 +130,7 @@ export default function SteamGamePage() {
   const pt = playtimeLabel(g.hoursForever);
   const stateKey = steamGameState(g);
   const state = STEAM_GAME_STATE[stateKey];
-  const accent = state.color;
+  const accent = coverAccent;
   const message = gameInsight(g);
   const reason = stateReason(g, stateKey);
   const days = daysSince(g.lastPlayedAt);

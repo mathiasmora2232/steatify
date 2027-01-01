@@ -58,6 +58,7 @@ import {
   GameCard,
 } from '@/components/steam/SteamWidgets';
 import { SteamCover } from '@/components/steam/SteamCover';
+import { HoloIdentityCard } from '@/components/HoloIdentityCard';
 
 type LibFilter = 'all' | 'played' | 'unplayed' | 'hours' | 'abandoned';
 
@@ -445,6 +446,30 @@ export default function SteamPage() {
                 </RadarChart>
               </ResponsiveContainer>
             </div>
+          </div>
+
+          <div className="flex flex-col items-center justify-center rounded-3xl border bg-[var(--color-surface)] p-6 lg:col-span-5">
+            <p className="mb-4 text-xs font-semibold uppercase tracking-widest text-[var(--color-muted)]">
+              Tu carta coleccionable · mueve el cursor
+            </p>
+            <HoloIdentityCard
+              name={account.data?.personaName ?? 'Gamer'}
+              subtitle={`Clase: ${klass.name}`}
+              level={level.level}
+              rarity={level.rarity}
+              accent={gType.color}
+              accent2="#7c5cff"
+              avatarUrl={account.data?.avatarUrl}
+              backdropUrl={snapshot.data?.topGame ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${snapshot.data.topGame.appId}/header.jpg` : null}
+              archetype={gType.label}
+              stats={[
+                { label: 'Horas totales', value: `${steamHours.toLocaleString()}h` },
+                { label: 'Juegos', value: `${s?.gameCount ?? 0}` },
+                { label: 'Dominados', value: `${completed}` },
+                { label: 'Top juego', value: snapshot.data?.topGame?.name ?? '—' },
+              ]}
+              footerRight={snapshot.data?.account?.steamLevel != null ? `STEAM LV ${snapshot.data.account.steamLevel}` : undefined}
+            />
           </div>
         </section>
       )}

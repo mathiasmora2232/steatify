@@ -15,8 +15,9 @@ import { AdnDual } from '@/components/AdnDual';
 import { EvolutionAdn } from '@/components/EvolutionAdn';
 import { SteatifyBrain } from '@/components/SteatifyBrain';
 import { HighlightCard } from '@/components/HighlightCard';
+import { SteamCover } from '@/components/steam/SteamCover';
 import { gamerType } from '@/lib/steam-derive';
-import { Clock, Users, Disc3, Gamepad2, Mic2, Flame, GitCompareArrows, ArrowRight, CalendarDays, Trophy } from 'lucide-react';
+import { Clock, Users, Disc3, Gamepad2, Mic2, Flame, GitCompareArrows, ArrowRight, CalendarDays, Trophy, Newspaper } from 'lucide-react';
 import { I } from '@/lib/icons';
 
 const C = { music: '#1db954', violet: '#7c5cff', pink: '#ff5d8f', cyan: '#38bdf8', gaming: '#7c5cff' };
@@ -29,14 +30,22 @@ export default function DashboardPage() {
   const topTracks = useSWR('top:tracks:30d', () => api.top('tracks', '30d', 10));
   const topArtists = useSWR('top:artists:30d', () => api.top('artists', '30d', 10));
   const dna = useSWR('dna', api.musicDna);
-  const steam = useSWR('steam:stats', api.steamStats);
+  // Reuse the single aggregated `/steam/dashboard` cache shared with /dashboard/steam
+  // instead of firing 4 separate Steam endpoints on mount.
+  const steamDash = useSWR('steam:dashboard', api.steamDashboard);
+  const steam = { data: steamDash.data?.stats ?? undefined };
+  const momentum = { data: steamDash.data?.momentum ?? undefined };
+  const library = { data: steamDash.data?.library ?? undefined };
+  const genres = { data: steamDash.data?.genres ?? undefined };
+  // Shared cache with Sidebar's live badge — zero extra request.
+  const steamUpdates = useSWR(
+    steamDash.data?.account ? 'steam:updates:30:true' : null,
+    () => api.steamUpdates(30, true),
+  );
   const eras = useSWR('eras', api.eras);
   const recent = useSWR('recent:feed', () => api.recentFeed(40), { refreshInterval: 90_000 });
   const activity = useSWR('activity-state', api.activityState, { refreshInterval: 60_000 });
   const weekly = useSWR('weekly-recap', api.weeklyRecap);
-  const momentum = useSWR('steam:momentum', api.steamMomentum);
-  const library = useSWR('steam:library', api.steamLibrary);
-  const genres = useSWR('steam:genres', api.steamGenres);
 
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
@@ -205,6 +214,56 @@ export default function DashboardPage() {
         <RecentFeed data={(recent.data ?? []).slice(0, 12)} />
       </section>
 
+      {/* Qué hay de nuevo en tus juegos (comparte cache SWR con el Sidebar) */}
+      {(() => {
+        const missed = (steamUpdates.data?.games ?? []).filter((g) => g.updatesSinceLastPlayed > 0).slice(0, 4);
+        if (missed.length === 0) return null;
+        return (
+          <section className="mb-6 rounded-3xl border bg-[var(--color-surface)] p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-[var(--color-muted)]">
+                <Newspaper className="h-4 w-4 text-[#f59e0b]" /> Qué hay de nuevo en tus juegos
+              </h3>
+              <Link
+                href="/dashboard/steam/updates"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--color-accent)] hover:underline"
+              >
+                Ver todas ({steamUpdates.data?.summary.gamesWithMissedUpdates ?? missed.length}) <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {missed.map((g) => (
+                <Link
+                  key={g.appId}
+                  href={`/dashboard/steam/game/${g.appId}`}
+                  className="group overflow-hidden rounded-2xl border bg-[var(--color-surface-2)]/30 transition hover:border-[#f59e0b]/45"
+                >
+                  <div className="relative">
+                    <SteamCover
+                      appId={g.appId}
+                      src={g.headerUrl}
+                      iconUrl={g.iconUrl}
+                      alt={g.name}
+                      className="aspect-[460/215] w-full object-cover"
+                    />
+                    <span className="absolute right-2 top-2 rounded-full bg-black/75 px-2 py-0.5 text-[10px] font-bold text-[#f59e0b] backdrop-blur">
+                      {g.hasMoreSinceLastPlayed ? `${g.updatesSinceLastPlayed}+` : g.updatesSinceLastPlayed}{' '}
+                      {g.updatesSinceLastPlayed === 1 ? 'update' : 'updates'}
+                    </span>
+                  </div>
+                  <div className="p-3">
+                    <p className="truncate text-sm font-semibold text-white">{g.name}</p>
+                    <p className="truncate text-[11px] text-[var(--color-muted)]">
+                      {g.latestItem?.title ?? 'Nueva actualización disponible'}
+                    </p>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        );
+      })()}
+
       {/* Changelog musical */}
       <section className="mb-6">
         <EventsFeed limit={8} />
@@ -319,7 +378,7 @@ function MiniWeekStat({
   );
 }
 
-function TopGames({ games }: { games: { appId: number; name: string; headerUrl: string; hoursForever: number }[] }) {
+function TopGames({ games }: { games: { appId: number; name: string; iconUrl?: string | null; headerUrl: string; hoursForever: number }[] }) {
   return (
     <div className="rounded-3xl border bg-[var(--color-surface)] p-5">
       <h3 className="mb-4 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-[var(--color-muted)]">
@@ -332,8 +391,7 @@ function TopGames({ games }: { games: { appId: number; name: string; headerUrl: 
           {games.slice(0, 10).map((g, i) => (
             <Link key={g.appId} href={`/dashboard/steam/game/${g.appId}`} className="flex items-center gap-3 rounded-xl p-1.5 transition hover:bg-[var(--color-surface-2)]/50">
               <span className="w-4 shrink-0 text-right text-xs font-bold tabular-nums text-[var(--color-muted)]">{i + 1}</span>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={g.headerUrl} alt="" loading="lazy" className="h-8 w-[58px] shrink-0 rounded-md object-cover" />
+              <SteamCover appId={g.appId} src={g.headerUrl} iconUrl={g.iconUrl} alt={g.name} className="h-8 w-[58px] shrink-0 rounded-md object-cover" />
               <p className="min-w-0 flex-1 truncate text-sm font-medium text-white">{g.name}</p>
               <span className="shrink-0 text-xs font-bold tabular-nums text-[var(--color-accent)]">{g.hoursForever}h</span>
             </Link>
