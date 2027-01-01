@@ -129,6 +129,7 @@ export const api = {
   // ── Steam (multi-system) ──
   steamAvailable: () => request<{ available: boolean }>('/steam/available'),
   steamMe: () => request<SteamAccount | null>('/steam/me'),
+  steamDashboard: () => request<SteamDashboard>('/steam/dashboard'),
   steamLink: (input: string) =>
     request<{ steamId: string; personaName: string; games: number }>('/steam/link', {
       method: 'POST',
@@ -147,6 +148,19 @@ export const api = {
   steamGames: () => request<SteamGame[]>('/steam/games'),
   steamLibrary: () => request<SteamGame[]>('/steam/library'),
   steamGame: (appId: number) => request<SteamGame>(`/steam/game/${appId}`),
+  steamGameAchievements: (appId: number, refresh = false) =>
+    request<SteamGameAchievementsResponse>(`/steam/game/${appId}/achievements${refresh ? '?refresh=true' : ''}`),
+  steamAchievements: () => request<SteamAchievementsOverview>('/steam/achievements'),
+  steamRefreshAchievements: (opts?: { limit?: number; appId?: number; force?: boolean }) => {
+    const qs = new URLSearchParams();
+    if (opts?.limit) qs.set('limit', String(opts.limit));
+    if (opts?.appId) qs.set('appId', String(opts.appId));
+    if (opts?.force) qs.set('force', 'true');
+    const q = qs.toString();
+    return request<SteamAchievementsRefreshResult>(`/steam/achievements/refresh${q ? `?${q}` : ''}`, {
+      method: 'POST',
+    });
+  },
   steamGameNews: (appId: number, refresh = false) =>
     request<SteamGameNewsResponse>(`/steam/game/${appId}/news${refresh ? '?refresh=true' : ''}`),
   steamTrackGame: (appId: number, tracked: boolean) =>
@@ -748,6 +762,9 @@ export interface SteamGame {
   lastPlayedAt: string | null;
   trackUpdates?: boolean;
   updatesTrackedAt?: string | null;
+  achievementsUnlocked?: number;
+  achievementsPct?: number | null;
+  totalAchievements?: number | null;
   genres?: string[];
   metacritic?: number | null;
   recommendations?: number | null;
@@ -846,6 +863,88 @@ export interface SteamUpdatesRefreshResult {
   added: number;
   gamesUpdated: number;
   eventsCreated: number;
+  rateLimited: boolean;
+}
+
+export interface SteamDashboard {
+  account: SteamAccount | null;
+  stats: SteamStats | null;
+  library: SteamGame[];
+  backlog: SteamBacklog | null;
+  genres: SteamGenres | null;
+  evolution: SteamEvolution | null;
+  economy: SteamEconomy | null;
+  snapshot: SteamSnapshot | null;
+  momentum: SteamMomentum | null;
+}
+
+export interface SteamAchievementItem {
+  apiName: string;
+  name: string;
+  description: string | null;
+  iconUrl: string | null;
+  iconGrayUrl: string | null;
+  hidden: boolean;
+  globalPct: number | null;
+  achieved: boolean;
+  unlockedAt: string | null;
+}
+
+export interface SteamGameAchievementsResponse {
+  appId: number;
+  name: string;
+  total: number;
+  unlocked: number;
+  pct: number | null;
+  checkedAt: string | null;
+  items: SteamAchievementItem[];
+}
+
+export interface SteamAchievementTimelineItem {
+  apiName: string;
+  name: string;
+  description: string | null;
+  iconUrl: string | null;
+  globalPct: number | null;
+  unlockedAt: string | null;
+  appId: number;
+  gameName: string;
+  headerUrl: string;
+}
+
+export interface SteamAchievementGameSummary {
+  appId: number;
+  name: string;
+  headerUrl: string;
+  hoursForever: number;
+  lastPlayedAt: string | null;
+  unlocked: number;
+  total: number;
+  pct: number;
+  checkedAt: string | null;
+}
+
+export interface SteamAchievementsOverview {
+  summary: {
+    ownedCount: number;
+    checkedCount: number;
+    gamesWithAchievements: number;
+    totalUnlocked: number;
+    totalPossible: number;
+    perfectGames: number;
+    avgCompletionPct: number;
+    rarestUnlock: SteamAchievementTimelineItem | null;
+  };
+  monthly: { month: string; count: number }[];
+  rarest: SteamAchievementTimelineItem[];
+  timeline: SteamAchievementTimelineItem[];
+  games: SteamAchievementGameSummary[];
+}
+
+export interface SteamAchievementsRefreshResult {
+  checked: number;
+  unlockedTotal: number;
+  gamesWithAchievements: number;
   rateLimited: boolean;
 }
 

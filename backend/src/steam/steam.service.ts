@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SteamApiService } from './steam-api.service';
 import { parseSteamIdInput } from './steam-id.util';
@@ -104,23 +106,55 @@ export class SteamService {
     try {
       const owned = await this.api.getOwnedGames(account.steamId);
       games = owned.length;
-      for (const g of owned) {
-        const game = await this.prisma.steamGame.upsert({
-          where: { appId: g.appid },
-          create: { appId: g.appid, name: g.name ?? `App ${g.appid}`, iconUrl: this.api.iconUrl(g.appid, g.img_icon_url) },
-          update: { name: g.name ?? undefined, iconUrl: this.api.iconUrl(g.appid, g.img_icon_url) },
-          select: { id: true },
+
+      // Bulk upsert catalog + user_games in chunks (avoids 2*N sequential round-trips).
+      const CHUNK = 250;
+      const now = new Date();
+      for (let i = 0; i < owned.length; i += CHUNK) {
+        const slice = owned.slice(i, i + CHUNK);
+        const gameValues = slice.map((g) => {
+          const name = g.name ?? `App ${g.appid}`;
+          const iconUrl = this.api.iconUrl(g.appid, g.img_icon_url) ?? null;
+          return Prisma.sql`(${randomUUID()}, ${g.appid}, ${name}, ${iconUrl}, ${now}, ${now})`;
         });
-        const data = {
-          playtimeForever: g.playtime_forever ?? 0,
-          playtime2Weeks: g.playtime_2weeks ?? 0,
-          lastPlayedAt: g.rtime_last_played ? new Date(g.rtime_last_played * 1000) : null,
-        };
-        await this.prisma.userGame.upsert({
-          where: { uniq_user_game: { userId, gameId: game.id } },
-          create: { userId, gameId: game.id, ...data },
-          update: data,
+        await this.prisma.$executeRaw`
+          INSERT INTO "steam_games" ("id", "appId", "name", "iconUrl", "createdAt", "updatedAt")
+          VALUES ${Prisma.join(gameValues)}
+          ON CONFLICT ("appId") DO UPDATE SET
+            "name" = COALESCE(EXCLUDED."name", "steam_games"."name"),
+            "iconUrl" = COALESCE(EXCLUDED."iconUrl", "steam_games"."iconUrl"),
+            "updatedAt" = EXCLUDED."updatedAt"
+        `;
+
+        const appIds = slice.map((g) => g.appid);
+        const stored = await this.prisma.steamGame.findMany({
+          where: { appId: { in: appIds } },
+          select: { id: true, appId: true },
         });
+        const idByApp = new Map(stored.map((s) => [s.appId, s.id]));
+
+        const ugValues = slice
+          .map((g) => {
+            const gameId = idByApp.get(g.appid);
+            if (!gameId) return null;
+            const pf = g.playtime_forever ?? 0;
+            const pw = g.playtime_2weeks ?? 0;
+            const lastPlayedAt = g.rtime_last_played ? new Date(g.rtime_last_played * 1000) : null;
+            return Prisma.sql`(${randomUUID()}, ${userId}, ${gameId}, ${pf}, ${pw}, ${lastPlayedAt}, ${now})`;
+          })
+          .filter((v): v is Prisma.Sql => v !== null);
+
+        if (ugValues.length > 0) {
+          await this.prisma.$executeRaw`
+            INSERT INTO "user_games" ("id", "userId", "gameId", "playtimeForever", "playtime2Weeks", "lastPlayedAt", "updatedAt")
+            VALUES ${Prisma.join(ugValues)}
+            ON CONFLICT ("userId", "gameId") DO UPDATE SET
+              "playtimeForever" = EXCLUDED."playtimeForever",
+              "playtime2Weeks" = EXCLUDED."playtime2Weeks",
+              "lastPlayedAt" = EXCLUDED."lastPlayedAt",
+              "updatedAt" = EXCLUDED."updatedAt"
+          `;
+        }
       }
       // Refresh profile (level/age/persona) on full syncs or when we don't have it yet.
       if (opts?.full || account.steamLevel == null || account.timeCreated == null) {
@@ -179,6 +213,38 @@ export class SteamService {
       FROM user_games WHERE "userId" = ${userId}
     `;
     return row?.h ?? 0;
+  }
+
+  /**
+   * Aggregated payload for `/dashboard/steam` — replaces ~9 parallel SWR calls
+   * on mount with a single HTTP round-trip.
+   */
+  async dashboard(userId: string) {
+    const account = await this.me(userId);
+    if (!account) {
+      return {
+        account: null,
+        stats: null,
+        library: [],
+        backlog: null,
+        genres: null,
+        evolution: null,
+        economy: null,
+        snapshot: null,
+        momentum: null,
+      };
+    }
+    const [stats, library, backlog, genres, evolution, economy, snapshot, momentum] = await Promise.all([
+      this.stats(userId),
+      this.library(userId),
+      this.backlog(userId),
+      this.genreBreakdown(userId),
+      this.evolution(userId),
+      this.economy(userId),
+      this.snapshot(userId),
+      this.momentum(userId),
+    ]);
+    return { account, stats, library, backlog, genres, evolution, economy, snapshot, momentum };
   }
 
   /** Latest sync diagnostics for the debug panel. */
@@ -650,6 +716,8 @@ export class SteamService {
     lastPlayedAt: Date | null;
     trackUpdates?: boolean;
     updatesTrackedAt?: Date | null;
+    achievementsUnlocked?: number;
+    achievementsPct?: number | null;
     game: {
       appId: number;
       name: string;
@@ -659,6 +727,7 @@ export class SteamService {
       recommendations?: number | null;
       priceCents?: number | null;
       isFree?: boolean | null;
+      totalAchievements?: number | null;
     };
   }) {
     return {
@@ -671,6 +740,9 @@ export class SteamService {
       lastPlayedAt: r.lastPlayedAt,
       trackUpdates: r.trackUpdates ?? false,
       updatesTrackedAt: r.updatesTrackedAt ?? null,
+      achievementsUnlocked: r.achievementsUnlocked ?? 0,
+      achievementsPct: r.achievementsPct ?? null,
+      totalAchievements: r.game.totalAchievements ?? null,
       genres: r.game.genres ?? [],
       metacritic: r.game.metacritic ?? null,
       recommendations: r.game.recommendations ?? null,

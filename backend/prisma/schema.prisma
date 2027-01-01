@@ -89,6 +89,7 @@ model User {
   steamSnapshots SteamSnapshot[]
   steamGameSnapshots SteamGameSnapshot[]
   steamSyncLogs  SteamSyncLog[]
+  steamAchievements UserSteamAchievement[]
 
   musicEvents  MusicEvent[]
 
@@ -551,14 +552,17 @@ model SteamGame {
   genresAt        DateTime? // when store details were last fetched (null = not yet enriched)
   metacritic      Int? // metacritic score 0-100 (quality signal for pendingScore)
   recommendations Int? // total Steam recommendations (popularity signal)
-  priceCents      Int? // current store price in cents (library-value / $-per-hour)
-  isFree          Boolean? // free-to-play flag
-  newsCheckedAt   DateTime? // when Steam news/updates were last fetched for this game
+  priceCents            Int? // current store price in cents (library-value / $-per-hour)
+  isFree                Boolean? // free-to-play flag
+  newsCheckedAt         DateTime? // when Steam news/updates were last fetched for this game
+  achievementsCheckedAt DateTime? // when Steam achievements were last fetched for this game
+  totalAchievements     Int? // total achievements defined by Steam (0 = none)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  users UserGame[]
-  news  SteamGameNews[]
+  users        UserGame[]
+  news         SteamGameNews[]
+  achievements SteamAchievement[]
 
   @@index([name])
   @@map("steam_games")
@@ -573,9 +577,11 @@ model UserGame {
   playtimeForever  Int       @default(0) // total minutes
   playtime2Weeks   Int       @default(0) // minutes in the last 2 weeks
   lastPlayedAt     DateTime?
-  trackUpdates     Boolean   @default(false) // notify user when this game receives updates
-  updatesTrackedAt DateTime? // when tracking was enabled (bounds notifications)
-  updatedAt        DateTime  @updatedAt
+  trackUpdates         Boolean   @default(false) // notify user when this game receives updates
+  updatesTrackedAt     DateTime? // when tracking was enabled (bounds notifications)
+  achievementsUnlocked Int       @default(0) // cached count of unlocked Steam achievements
+  achievementsPct      Int? // cached 0-100 completion % (null when unknown / no achievements)
+  updatedAt            DateTime  @updatedAt
 
   @@unique([userId, gameId], name: "uniq_user_game")
   @@index([userId, playtimeForever(sort: Desc)])
@@ -602,6 +608,45 @@ model SteamGameNews {
   @@index([gameId, publishedAt(sort: Desc)])
   @@index([publishedAt(sort: Desc)])
   @@map("steam_game_news")
+}
+
+/// Global Steam achievement catalog (shared across users per game).
+model SteamAchievement {
+  id          String    @id @default(cuid())
+  gameId      String
+  game        SteamGame @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  apiName     String
+  name        String
+  description String?   @db.Text
+  iconUrl     String?
+  iconGrayUrl String?
+  hidden      Boolean   @default(false)
+  globalPct   Float? // global unlock percentage (0-100) from Steam
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  users UserSteamAchievement[]
+
+  @@unique([gameId, apiName], name: "uniq_game_achievement")
+  @@index([gameId])
+  @@map("steam_achievements")
+}
+
+/// Per-user Steam achievement unlock record with exact historical unlock time.
+model UserSteamAchievement {
+  id            String           @id @default(cuid())
+  userId        String
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievementId String
+  achievement   SteamAchievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  achieved      Boolean          @default(false)
+  unlockedAt    DateTime? // exact unlock timestamp reported by Steam
+  updatedAt     DateTime         @updatedAt
+
+  @@unique([userId, achievementId], name: "uniq_user_steam_achievement")
+  @@index([userId, unlockedAt(sort: Desc)])
+  @@index([userId, achieved])
+  @@map("user_steam_achievements")
 }
 
 /// Periodic snapshot of a user's total Steam playtime. Steam only exposes the

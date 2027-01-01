@@ -30,3 +30,26 @@ export interface SteamNewsApiItem {
   appid: number;
   tags?: string[];
 }
+
+export interface SteamAchievementSchemaItem {
+  name: string; // apiName
+  defaultvalue?: number;
+  displayName?: string;
+  hidden?: number;
+  description?: string;
+  icon?: string;
+  icongray?: string;
+}
+
+export interface SteamPlayerAchievementItem {
+  apiname: string;
+  achieved: number; // 0 or 1
+  unlocktime: number; // unix seconds (0 if locked)
+  name?: string;
+  description?: string;
+}
+
+export interface SteamGlobalAchievementPctItem {
+  name: string;
+  percent: number | string;
+}

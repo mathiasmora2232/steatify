@@ -64,24 +64,29 @@ function rotateWindow<T>(arr: T[], off: number, n: number): T[] {
 }
 
 export default function SteamPage() {
-  const account = useSWR('steam:me', api.steamMe);
-  const stats = useSWR(account.data ? 'steam:stats' : null, api.steamStats);
-  const library = useSWR(account.data ? 'steam:library' : null, api.steamLibrary);
-  const backlog = useSWR(account.data ? 'steam:backlog' : null, api.steamBacklog);
-  const genres = useSWR(account.data ? 'steam:genres' : null, api.steamGenres);
-  const evolution = useSWR(account.data ? 'steam:evolution' : null, api.steamEvolution);
-  const debug = useSWR(account.data ? 'steam:syncdebug' : null, api.steamSyncDebug);
-  const economy = useSWR(account.data ? 'steam:economy' : null, api.steamEconomy);
-  const snapshot = useSWR(account.data ? 'steam:snapshot' : null, api.steamSnapshot);
-  const momentum = useSWR(account.data ? 'steam:momentum' : null, api.steamMomentum);
-  const dna = useSWR(account.data ? 'dna' : null, api.musicDna);
+  const dash = useSWR('steam:dashboard', api.steamDashboard);
+  const account = {
+    data: dash.data ? dash.data.account : undefined,
+    error: dash.error,
+    mutate: dash.mutate,
+  };
+  const stats = { data: dash.data?.stats ?? undefined };
+  const library = { data: dash.data?.library ?? undefined };
+  const backlog = { data: dash.data?.backlog ?? undefined };
+  const genres = { data: dash.data?.genres ?? undefined };
+  const evolution = { data: dash.data?.evolution ?? undefined };
+  const economy = { data: dash.data?.economy ?? undefined };
+  const snapshot = { data: dash.data?.snapshot ?? undefined };
+  const momentum = { data: dash.data?.momentum ?? undefined };
+  const [showDebug, setShowDebug] = useState(false);
+  const debug = useSWR(dash.data?.account && showDebug ? 'steam:syncdebug' : null, api.steamSyncDebug);
+  const dna = useSWR(dash.data?.account ? 'dna' : null, api.musicDna);
 
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<LibFilter>('all');
-  const [showDebug, setShowDebug] = useState(false);
   const [fullBusy, setFullBusy] = useState(false);
   const [shown, setShown] = useState(50);
   // Reroll offsets for the rotating recommendation / graveyard lists.
@@ -92,7 +97,7 @@ export default function SteamPage() {
     setFullBusy(true);
     try {
       await api.steamSyncFull();
-      await Promise.all([account.mutate(), stats.mutate(), library.mutate(), backlog.mutate(), genres.mutate(), evolution.mutate(), debug.mutate()]);
+      await Promise.all([dash.mutate(), showDebug ? debug.mutate() : Promise.resolve()]);
     } finally {
       setFullBusy(false);
     }
@@ -119,8 +124,7 @@ export default function SteamPage() {
     setError(null);
     try {
       await api.steamLink(input.trim());
-      await account.mutate();
-      await stats.mutate();
+      await dash.mutate();
     } catch (e) {
       setError(e instanceof Error ? e.message.replace(/^API \d+: /, '') : 'Error al vincular.');
     } finally {
@@ -132,7 +136,7 @@ export default function SteamPage() {
     setBusy(true);
     try {
       await api.steamSync();
-      await Promise.all([account.mutate(), stats.mutate(), library.mutate(), backlog.mutate()]);
+      await dash.mutate();
     } finally {
       setBusy(false);
     }
@@ -247,6 +251,12 @@ export default function SteamPage() {
             className="flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium text-[var(--color-muted)] transition hover:border-[var(--color-accent)]/50 hover:text-white"
           >
             <Newspaper className="h-4 w-4" /> Actualizaciones
+          </Link>
+          <Link
+            href="/dashboard/steam/achievements"
+            className="flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium text-[var(--color-muted)] transition hover:border-[#f59e0b]/50 hover:text-white"
+          >
+            <Trophy className="h-4 w-4" /> Logros
           </Link>
           <Link
             href="/dashboard/steam/activity"

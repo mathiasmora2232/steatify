@@ -23,6 +23,7 @@ import {
   Receipt,
   Gamepad2,
   Info,
+  Trophy,
   type LucideIcon,
 } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -46,9 +47,25 @@ export default function SteamGamePage() {
     appId && g ? `steam-game-news:${appId}` : null,
     () => api.steamGameNews(id),
   );
+  const ach = useSWR(
+    appId && g ? `steam-game-achievements:${appId}` : null,
+    () => api.steamGameAchievements(id),
+  );
   const [onlyUpdates, setOnlyUpdates] = useState(true);
   const [refreshingNews, setRefreshingNews] = useState(false);
   const [togglingTrack, setTogglingTrack] = useState(false);
+  const [achFilter, setAchFilter] = useState<'all' | 'unlocked' | 'locked'>('all');
+  const [refreshingAch, setRefreshingAch] = useState(false);
+
+  async function refreshAch() {
+    setRefreshingAch(true);
+    try {
+      const fresh = await api.steamGameAchievements(id, true);
+      await ach.mutate(fresh, false);
+    } finally {
+      setRefreshingAch(false);
+    }
+  }
 
   async function refreshNews() {
     setRefreshingNews(true);
@@ -275,7 +292,7 @@ export default function SteamGamePage() {
       )}
 
       {/* Actualizaciones y parches */}
-      <section className="rounded-3xl border bg-[var(--color-surface)] p-6">
+      <section className="mb-6 rounded-3xl border bg-[var(--color-surface)] p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-[var(--color-muted)]">
             <Newspaper className="h-4 w-4" /> Actualizaciones y parches
@@ -397,6 +414,141 @@ export default function SteamGamePage() {
         ) : (
           <p className="py-4 text-center text-sm text-[var(--color-muted)]">
             No se pudieron cargar las actualizaciones en este momento.
+          </p>
+        )}
+      </section>
+
+      {/* Logros de Steam */}
+      <section className="rounded-3xl border bg-[var(--color-surface)] p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-[var(--color-muted)]">
+            <Trophy className="h-4 w-4 text-[#f59e0b]" /> Logros de Steam
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                ['all', 'Todos'],
+                ['unlocked', 'Desbloqueados'],
+                ['locked', 'Pendientes'],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                onClick={() => setAchFilter(k)}
+                className={`rounded-full border px-3 py-1 text-[11px] font-medium transition ${
+                  achFilter === k
+                    ? 'border-[#f59e0b]/40 bg-[#f59e0b]/15 text-[#fbbf24]'
+                    : 'text-[var(--color-muted)] hover:text-white'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+            <button
+              onClick={refreshAch}
+              disabled={refreshingAch}
+              className="flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium text-[var(--color-muted)] transition hover:border-[var(--color-accent)]/50 hover:text-white disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3 w-3 ${refreshingAch ? 'animate-spin' : ''}`} />
+              Actualizar
+            </button>
+            <Link
+              href="/dashboard/steam/achievements"
+              className="text-[11px] font-medium text-[var(--color-accent)] hover:underline"
+            >
+              Ver histórico →
+            </Link>
+          </div>
+        </div>
+
+        {ach.isLoading ? (
+          <div className="space-y-2">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-14 animate-pulse rounded-2xl bg-[var(--color-surface-2)]/50" />
+            ))}
+          </div>
+        ) : ach.data && ach.data.total > 0 ? (
+          <>
+            <div className="mb-4">
+              <div className="mb-1.5 flex items-center justify-between text-xs">
+                <span className="text-[var(--color-muted)]">
+                  <span className="font-bold text-white">{ach.data.unlocked}</span> de {ach.data.total} logros desbloqueados
+                </span>
+                <span className="font-bold tabular-nums text-[#f59e0b]">{ach.data.pct ?? 0}%</span>
+              </div>
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/5">
+                <div
+                  className="h-full rounded-full transition-all"
+                  style={{
+                    width: `${ach.data.pct ?? 0}%`,
+                    background: (ach.data.pct ?? 0) >= 100 ? '#1db954' : '#f59e0b',
+                  }}
+                />
+              </div>
+            </div>
+
+            {(() => {
+              const items = (ach.data?.items ?? []).filter((it) =>
+                achFilter === 'unlocked' ? it.achieved : achFilter === 'locked' ? !it.achieved : true,
+              );
+              if (items.length === 0) {
+                return (
+                  <p className="py-6 text-center text-sm text-[var(--color-muted)]">
+                    No hay logros en este filtro.
+                  </p>
+                );
+              }
+              return (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {items.slice(0, 40).map((it) => {
+                    const icon = it.achieved ? it.iconUrl : (it.iconGrayUrl ?? it.iconUrl);
+                    return (
+                      <div
+                        key={it.apiName}
+                        className={`flex items-center gap-3 rounded-2xl border p-3 ${
+                          it.achieved
+                            ? 'border-[#f59e0b]/25 bg-[var(--color-surface-2)]/35'
+                            : 'border-[var(--color-border)] bg-[var(--color-surface-2)]/10 opacity-70'
+                        }`}
+                      >
+                        {icon ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={icon} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
+                        ) : (
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[var(--color-surface-2)]">
+                            <Trophy className="h-4 w-4 text-[var(--color-muted)]" />
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <p className="truncate text-xs font-bold text-white">{it.name}</p>
+                            {it.globalPct != null && (
+                              <span className="shrink-0 text-[10px] font-semibold text-[var(--color-muted)]">
+                                {it.globalPct}%
+                              </span>
+                            )}
+                          </div>
+                          {it.description && (
+                            <p className="truncate text-[11px] text-[var(--color-muted)]">{it.description}</p>
+                          )}
+                          {it.achieved && it.unlockedAt && (
+                            <p className="mt-0.5 text-[10px] text-[#f59e0b]">
+                              Desbloqueado: {fmtDate(it.unlockedAt)}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+          </>
+        ) : (
+          <p className="py-4 text-center text-sm text-[var(--color-muted)]">
+            {ach.data?.total === 0
+              ? 'Este juego no tiene logros en Steam.'
+              : 'No se pudieron cargar los logros en este momento (verifica que tus detalles de juego sean públicos).'}
           </p>
         )}
       </section>

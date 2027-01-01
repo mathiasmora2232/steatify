@@ -6,6 +6,7 @@ import type { AuthUser } from '../auth/jwt.strategy';
 import { SteamService } from './steam.service';
 import { SteamApiService } from './steam-api.service';
 import { SteamNewsService } from './steam-news.service';
+import { SteamAchievementsService } from './steam-achievements.service';
 
 class LinkSteamDto {
   @IsString()
@@ -25,6 +26,7 @@ export class SteamController {
     private readonly steam: SteamService,
     private readonly api: SteamApiService,
     private readonly news: SteamNewsService,
+    private readonly achievements: SteamAchievementsService,
   ) {}
 
   /** Whether the server has a Steam key configured at all. */
@@ -36,6 +38,12 @@ export class SteamController {
   @Get('me')
   me(@CurrentUser() user: AuthUser) {
     return this.steam.me(user.id);
+  }
+
+  /** Aggregated dashboard payload (single request instead of ~9 parallel calls). */
+  @Get('dashboard')
+  dashboard(@CurrentUser() user: AuthUser) {
+    return this.steam.dashboard(user.id);
   }
 
   /** Link by SteamID64, vanity name, or profile URL; runs an initial sync. */
@@ -156,6 +164,41 @@ export class SteamController {
     @Body() dto: TrackGameDto,
   ) {
     return this.news.setTrack(user.id, appId, dto.tracked);
+  }
+
+  /** Steam achievement overview + historical unlock timeline across owned games. */
+  @Get('achievements')
+  steamAchievements(@CurrentUser() user: AuthUser) {
+    return this.achievements.overview(user.id);
+  }
+
+  /** Refresh Steam achievements for prioritized played games (or one appId). */
+  @Post('achievements/refresh')
+  refreshAchievements(
+    @CurrentUser() user: AuthUser,
+    @Query('limit') limit?: string,
+    @Query('appId') appId?: string,
+    @Query('force') force?: string,
+  ) {
+    const nLimit = Number(limit);
+    const nAppId = Number(appId);
+    return this.achievements.syncForUser(user.id, {
+      appId: Number.isFinite(nAppId) && nAppId > 0 ? nAppId : undefined,
+      limit: Number.isFinite(nLimit) && nLimit > 0 ? nLimit : 15,
+      force: force === 'true' || force === '1',
+    });
+  }
+
+  /** Full achievement list & unlock history for a single owned game. */
+  @Get('game/:appId/achievements')
+  gameAchievements(
+    @CurrentUser() user: AuthUser,
+    @Param('appId', ParseIntPipe) appId: number,
+    @Query('refresh') refresh?: string,
+  ) {
+    return this.achievements.gameAchievements(user.id, appId, {
+      refresh: refresh === 'true' || refresh === '1',
+    });
   }
 
   /** Backlog analysis (never-played, barely-touched, completion). */
