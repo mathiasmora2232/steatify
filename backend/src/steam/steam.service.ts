@@ -648,6 +648,8 @@ export class SteamService {
     playtimeForever: number;
     playtime2Weeks: number;
     lastPlayedAt: Date | null;
+    trackUpdates?: boolean;
+    updatesTrackedAt?: Date | null;
     game: {
       appId: number;
       name: string;
@@ -667,6 +669,8 @@ export class SteamService {
       hoursForever: Math.round((r.playtimeForever / 60) * 10) / 10,
       hours2Weeks: Math.round((r.playtime2Weeks / 60) * 10) / 10,
       lastPlayedAt: r.lastPlayedAt,
+      trackUpdates: r.trackUpdates ?? false,
+      updatesTrackedAt: r.updatesTrackedAt ?? null,
       genres: r.game.genres ?? [],
       metacritic: r.game.metacritic ?? null,
       recommendations: r.game.recommendations ?? null,

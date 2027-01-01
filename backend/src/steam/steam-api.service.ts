@@ -2,7 +2,7 @@ import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config';
 import axios, { AxiosInstance, isAxiosError } from 'axios';
 import type { Env } from '../config/env';
-import type { SteamPlayer, SteamOwnedGame } from './steam.types';
+import type { SteamPlayer, SteamOwnedGame, SteamNewsApiItem } from './steam.types';
 
 const BASE = 'https://api.steampowered.com';
 
@@ -80,6 +80,39 @@ export class SteamApiService {
   iconUrl(appId: number, hash?: string): string | undefined {
     if (!hash) return undefined;
     return `https://media.steampowered.com/steamcommunity/public/images/apps/${appId}/${hash}.jpg`;
+  }
+
+  /**
+   * Fetch official Steam community announcements for an app (no API key needed).
+   * Filtered to `steam_community_announcements` so press articles don't drown
+   * out real developer patch notes and updates.
+   */
+  async getAppNews(
+    appId: number,
+    count = 20,
+  ): Promise<{ items: SteamNewsApiItem[]; rateLimited: boolean }> {
+    try {
+      const { data } = await this.http.get<{ appnews?: { newsitems?: SteamNewsApiItem[] } }>(
+        '/ISteamNews/GetNewsForApp/v2/',
+        {
+          params: {
+            appid: appId,
+            count,
+            maxlength: 700,
+            feeds: 'steam_community_announcements',
+            format: 'json',
+          },
+          timeout: 12_000,
+        },
+      );
+      return { items: data.appnews?.newsitems ?? [], rateLimited: false };
+    } catch (e) {
+      if (isAxiosError(e) && e.response?.status === 429) {
+        return { items: [], rateLimited: true };
+      }
+      this.logger.warn(`news fetch failed for ${appId}: ${e instanceof Error ? e.message : e}`);
+      return { items: [], rateLimited: false };
+    }
   }
 
   /**

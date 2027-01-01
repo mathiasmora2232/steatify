@@ -1,14 +1,20 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import useSWR from 'swr';
 import { motion } from 'framer-motion';
 import {
   ArrowLeft,
+  Bell,
+  BellRing,
   Clock,
   CalendarClock,
+  ExternalLink,
   Hourglass,
+  Newspaper,
+  RefreshCw,
   Star,
   ThumbsUp,
   Tags,
@@ -32,10 +38,39 @@ const metacriticColor = (m: number) => (m >= 80 ? '#34d399' : m >= 60 ? '#f59e0b
 export default function SteamGamePage() {
   const { appId } = useParams<{ appId: string }>();
   const id = Number(appId);
-  const { data: g, isLoading, error } = useSWR(
+  const { data: g, isLoading, error, mutate: mutateGame } = useSWR(
     appId ? `steam-game:${appId}` : null,
     () => api.steamGame(id),
   );
+  const news = useSWR(
+    appId && g ? `steam-game-news:${appId}` : null,
+    () => api.steamGameNews(id),
+  );
+  const [onlyUpdates, setOnlyUpdates] = useState(true);
+  const [refreshingNews, setRefreshingNews] = useState(false);
+  const [togglingTrack, setTogglingTrack] = useState(false);
+
+  async function refreshNews() {
+    setRefreshingNews(true);
+    try {
+      const fresh = await api.steamGameNews(id, true);
+      await news.mutate(fresh, false);
+    } finally {
+      setRefreshingNews(false);
+    }
+  }
+
+  async function toggleTrack() {
+    if (!g) return;
+    const current = news.data?.trackUpdates ?? g.trackUpdates ?? false;
+    setTogglingTrack(true);
+    try {
+      await api.steamTrackGame(id, !current);
+      await Promise.all([mutateGame(), news.mutate()]);
+    } finally {
+      setTogglingTrack(false);
+    }
+  }
 
   if (isLoading)
     return (
@@ -118,6 +153,18 @@ export default function SteamGamePage() {
             >
               <Gamepad2 className="h-4 w-4" /> {pt.label}
             </span>
+            <button
+              onClick={toggleTrack}
+              disabled={togglingTrack}
+              className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm font-semibold transition disabled:opacity-50 ${
+                (news.data?.trackUpdates ?? g.trackUpdates)
+                  ? 'border-[#a78bfa]/60 bg-[#a78bfa]/25 text-[#e9d5ff]'
+                  : 'border-white/20 bg-black/30 text-white/90 hover:border-white/40'
+              }`}
+            >
+              {(news.data?.trackUpdates ?? g.trackUpdates) ? <BellRing className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
+              {(news.data?.trackUpdates ?? g.trackUpdates) ? 'Siguiendo updates' : 'Seguir updates'}
+            </button>
           </div>
         </div>
       </motion.div>
@@ -209,7 +256,7 @@ export default function SteamGamePage() {
 
       {/* Géneros */}
       {g.genres && g.genres.length > 0 && (
-        <section className="rounded-3xl border bg-[var(--color-surface)] p-6">
+        <section className="mb-6 rounded-3xl border bg-[var(--color-surface)] p-6">
           <h2 className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-[var(--color-muted)]">
             <Tags className="h-4 w-4" /> Géneros
           </h2>
@@ -226,6 +273,133 @@ export default function SteamGamePage() {
           </div>
         </section>
       )}
+
+      {/* Actualizaciones y parches */}
+      <section className="rounded-3xl border bg-[var(--color-surface)] p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-[var(--color-muted)]">
+            <Newspaper className="h-4 w-4" /> Actualizaciones y parches
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setOnlyUpdates((v) => !v)}
+              className={`rounded-full border px-3 py-1 text-[11px] font-medium transition ${
+                onlyUpdates
+                  ? 'border-[var(--color-accent)]/40 bg-[var(--color-accent)]/10 text-[var(--color-accent)]'
+                  : 'text-[var(--color-muted)] hover:text-white'
+              }`}
+            >
+              {onlyUpdates ? 'Solo parches' : 'Todos los anuncios'}
+            </button>
+            <button
+              onClick={refreshNews}
+              disabled={refreshingNews}
+              className="flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium text-[var(--color-muted)] transition hover:border-[var(--color-accent)]/50 hover:text-white disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3 w-3 ${refreshingNews ? 'animate-spin' : ''}`} />
+              Actualizar
+            </button>
+            <Link
+              href="/dashboard/steam/updates"
+              className="text-[11px] font-medium text-[var(--color-accent)] hover:underline"
+            >
+              Ver todos →
+            </Link>
+          </div>
+        </div>
+
+        {news.isLoading ? (
+          <div className="space-y-2">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-20 animate-pulse rounded-2xl bg-[var(--color-surface-2)]/50" />
+            ))}
+          </div>
+        ) : news.data ? (
+          <>
+            <div className="mb-4 rounded-2xl border bg-[var(--color-surface-2)]/30 px-4 py-3 text-sm">
+              {news.data.lastPlayedAt ? (
+                news.data.updatesSinceLastPlayed > 0 ? (
+                  <p className="text-[var(--color-text)]">
+                    Han salido{' '}
+                    <span className="font-bold text-[#f59e0b]">
+                      {news.data.hasMoreSinceLastPlayed
+                        ? `${news.data.updatesSinceLastPlayed}+`
+                        : news.data.updatesSinceLastPlayed}{' '}
+                      {news.data.updatesSinceLastPlayed === 1 ? 'actualización' : 'actualizaciones'}
+                    </span>{' '}
+                    desde tu última sesión ({fmtDate(news.data.lastPlayedAt)}).
+                  </p>
+                ) : (
+                  <p className="text-[var(--color-muted)]">
+                    No hay actualizaciones detectadas desde tu última sesión ({fmtDate(news.data.lastPlayedAt)}).
+                  </p>
+                )
+              ) : (
+                <p className="text-[var(--color-muted)]">
+                  Aún no has jugado este título; aquí tienes sus anuncios oficiales más recientes.
+                </p>
+              )}
+            </div>
+
+            {(() => {
+              const items = (news.data?.items ?? []).filter((it) => (onlyUpdates ? it.isUpdate : true));
+              if (items.length === 0) {
+                return (
+                  <p className="py-6 text-center text-sm text-[var(--color-muted)]">
+                    {onlyUpdates
+                      ? 'No se detectaron notas de parche recientes. Prueba cambiar a "Todos los anuncios".'
+                      : 'Steam no reporta anuncios oficiales recientes para este juego.'}
+                  </p>
+                );
+              }
+              return (
+                <div className="space-y-2.5">
+                  {items.slice(0, 12).map((it) => (
+                    <div
+                      key={it.gid}
+                      className="rounded-2xl border bg-[var(--color-surface-2)]/20 p-4 transition hover:border-[var(--color-accent)]/30"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        {it.isUpdate && (
+                          <span className="rounded-full bg-[#38bdf8]/15 px-2 py-0.5 text-[10px] font-bold text-[#38bdf8]">
+                            Update
+                          </span>
+                        )}
+                        {it.isSinceLastPlayed && (
+                          <span className="rounded-full bg-[#f59e0b]/20 px-2 py-0.5 text-[10px] font-bold text-[#f59e0b]">
+                            Desde tu última sesión
+                          </span>
+                        )}
+                        <span className="ml-auto text-[11px] text-[var(--color-muted)]">
+                          {fmtDate(it.publishedAt)}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-sm font-bold text-white">{it.title}</p>
+                      {it.summary && (
+                        <p className="mt-1 text-xs leading-relaxed text-[var(--color-muted)]">{it.summary}</p>
+                      )}
+                      {it.url && (
+                        <a
+                          href={it.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[var(--color-accent)] hover:underline"
+                        >
+                          Leer en Steam <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+          </>
+        ) : (
+          <p className="py-4 text-center text-sm text-[var(--color-muted)]">
+            No se pudieron cargar las actualizaciones en este momento.
+          </p>
+        )}
+      </section>
     </div>
   );
 }

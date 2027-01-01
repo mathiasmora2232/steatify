@@ -1,15 +1,21 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
-import { IsString, MinLength } from 'class-validator';
+import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { IsBoolean, IsString, MinLength } from 'class-validator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthUser } from '../auth/jwt.strategy';
 import { SteamService } from './steam.service';
 import { SteamApiService } from './steam-api.service';
+import { SteamNewsService } from './steam-news.service';
 
 class LinkSteamDto {
   @IsString()
   @MinLength(2)
   input!: string;
+}
+
+class TrackGameDto {
+  @IsBoolean()
+  tracked!: boolean;
 }
 
 @UseGuards(JwtAuthGuard)
@@ -18,6 +24,7 @@ export class SteamController {
   constructor(
     private readonly steam: SteamService,
     private readonly api: SteamApiService,
+    private readonly news: SteamNewsService,
   ) {}
 
   /** Whether the server has a Steam key configured at all. */
@@ -96,6 +103,59 @@ export class SteamController {
   @Get('game/:appId')
   game(@CurrentUser() user: AuthUser, @Param('appId', ParseIntPipe) appId: number) {
     return this.steam.game(user.id, appId);
+  }
+
+  /** Recent game updates across owned games + missed updates since last session. */
+  @Get('updates')
+  updates(
+    @CurrentUser() user: AuthUser,
+    @Query('days') days?: string,
+    @Query('onlyUpdates') onlyUpdates?: string,
+  ) {
+    const d = Number(days);
+    return this.news.overview(user.id, {
+      days: Number.isFinite(d) && d > 0 ? d : 30,
+      onlyUpdates: onlyUpdates !== 'false' && onlyUpdates !== '0',
+    });
+  }
+
+  /** Refresh Steam announcements/updates for prioritized owned games (or one appId). */
+  @Post('updates/refresh')
+  refreshUpdates(
+    @CurrentUser() user: AuthUser,
+    @Query('limit') limit?: string,
+    @Query('appId') appId?: string,
+    @Query('force') force?: string,
+  ) {
+    const nLimit = Number(limit);
+    const nAppId = Number(appId);
+    return this.news.syncForUser(user.id, {
+      appId: Number.isFinite(nAppId) && nAppId > 0 ? nAppId : undefined,
+      limit: Number.isFinite(nLimit) && nLimit > 0 ? nLimit : 25,
+      force: force === 'true' || force === '1',
+    });
+  }
+
+  /** Official Steam announcements/updates + count since last played for one game. */
+  @Get('game/:appId/news')
+  gameNews(
+    @CurrentUser() user: AuthUser,
+    @Param('appId', ParseIntPipe) appId: number,
+    @Query('refresh') refresh?: string,
+  ) {
+    return this.news.gameNews(user.id, appId, {
+      refresh: refresh === 'true' || refresh === '1',
+    });
+  }
+
+  /** Enable/disable update notifications for an owned game. */
+  @Patch('game/:appId/track')
+  trackGame(
+    @CurrentUser() user: AuthUser,
+    @Param('appId', ParseIntPipe) appId: number,
+    @Body() dto: TrackGameDto,
+  ) {
+    return this.news.setTrack(user.id, appId, dto.tracked);
   }
 
   /** Backlog analysis (never-played, barely-touched, completion). */

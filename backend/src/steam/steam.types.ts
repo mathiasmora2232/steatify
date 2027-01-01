@@ -15,3 +15,18 @@ export interface SteamOwnedGame {
   img_icon_url?: string; // hash → media url
   rtime_last_played?: number; // unix seconds
 }
+
+export interface SteamNewsApiItem {
+  gid: string;
+  title: string;
+  url?: string;
+  is_external_url?: boolean;
+  author?: string;
+  contents?: string;
+  feedlabel?: string;
+  feedname?: string;
+  feed_type?: number;
+  date: number; // unix seconds
+  appid: number;
+  tags?: string[];
+}

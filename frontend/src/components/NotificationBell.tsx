@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import useSWR from 'swr';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -12,6 +13,7 @@ const VOICE: Record<MusicEventType, { emoji: string; title: string }> = {
   ARTIST_COMEBACK: { emoji: '👻', title: 'Un fantasma volvió' },
   NEW_OBSESSION: { emoji: '🔥', title: 'Nueva obsesión' },
   GAME_OBSESSION: { emoji: '🎮', title: 'Un mundo despertó' },
+  GAME_UPDATE: { emoji: '🆕', title: 'Nueva actualización' },
   NEW_RECORD: { emoji: '🏆', title: 'Nuevo récord' },
   ANNIVERSARY: { emoji: '🎂', title: 'Aniversario' },
   FIRST_TIME: { emoji: '✨', title: 'Primera vez' },
@@ -87,7 +89,7 @@ export function NotificationBell() {
                 </p>
               ) : (
                 <ul className="space-y-0.5">
-                  {events.map((e) => <Row key={e.id} e={e} />)}
+                  {events.map((e) => <Row key={e.id} e={e} onNavigate={() => setOpen(false)} />)}
                 </ul>
               )}
             </motion.div>
@@ -98,10 +100,13 @@ export function NotificationBell() {
   );
 }
 
-function Row({ e }: { e: MusicEvent }) {
+function Row({ e, onNavigate }: { e: MusicEvent; onNavigate: () => void }) {
   const v = VOICE[e.type] ?? { emoji: '🎵', title: e.title };
-  return (
-    <li className="flex items-start gap-3 rounded-xl px-2 py-2 transition hover:bg-[var(--color-surface-2)]/50">
+  const appId = typeof e.metadata?.appId === 'number' ? e.metadata.appId : null;
+  const href = e.type === 'GAME_UPDATE' && appId ? `/dashboard/steam/game/${appId}` : null;
+
+  const content = (
+    <>
       {e.imageUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={e.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
@@ -113,6 +118,26 @@ function Row({ e }: { e: MusicEvent }) {
         <p className="text-xs leading-snug text-[var(--color-muted)]">{e.body}</p>
         <p className="mt-0.5 text-[10px] text-[var(--color-muted)]/70">{ago(e.createdAt)}</p>
       </div>
+    </>
+  );
+
+  if (href) {
+    return (
+      <li>
+        <Link
+          href={href}
+          onClick={onNavigate}
+          className="flex items-start gap-3 rounded-xl px-2 py-2 transition hover:bg-[var(--color-surface-2)]/50"
+        >
+          {content}
+        </Link>
+      </li>
+    );
+  }
+
+  return (
+    <li className="flex items-start gap-3 rounded-xl px-2 py-2 transition hover:bg-[var(--color-surface-2)]/50">
+      {content}
     </li>
   );
 }

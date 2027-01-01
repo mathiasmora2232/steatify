@@ -147,6 +147,23 @@ export const api = {
   steamGames: () => request<SteamGame[]>('/steam/games'),
   steamLibrary: () => request<SteamGame[]>('/steam/library'),
   steamGame: (appId: number) => request<SteamGame>(`/steam/game/${appId}`),
+  steamGameNews: (appId: number, refresh = false) =>
+    request<SteamGameNewsResponse>(`/steam/game/${appId}/news${refresh ? '?refresh=true' : ''}`),
+  steamTrackGame: (appId: number, tracked: boolean) =>
+    request<{ appId: number; tracked: boolean; updatesTrackedAt: string | null }>(`/steam/game/${appId}/track`, {
+      method: 'PATCH',
+      body: JSON.stringify({ tracked }),
+    }),
+  steamUpdates: (days = 30, onlyUpdates = true) =>
+    request<SteamUpdatesOverview>(`/steam/updates?days=${days}&onlyUpdates=${onlyUpdates}`),
+  steamRefreshUpdates: (opts?: { limit?: number; appId?: number; force?: boolean }) => {
+    const qs = new URLSearchParams();
+    if (opts?.limit) qs.set('limit', String(opts.limit));
+    if (opts?.appId) qs.set('appId', String(opts.appId));
+    if (opts?.force) qs.set('force', 'true');
+    const q = qs.toString();
+    return request<SteamUpdatesRefreshResult>(`/steam/updates/refresh${q ? `?${q}` : ''}`, { method: 'POST' });
+  },
   steamBacklog: () => request<SteamBacklog>('/steam/backlog'),
 
   // ── Admin / salud ──
@@ -418,7 +435,8 @@ export type MusicEventType =
   | 'ANNIVERSARY'
   | 'NEW_ARTIST'
   | 'ARTIST_COMEBACK'
-  | 'GAME_OBSESSION';
+  | 'GAME_OBSESSION'
+  | 'GAME_UPDATE';
 
 export interface MusicEvent {
   id: string;
@@ -728,11 +746,107 @@ export interface SteamGame {
   hoursForever: number;
   hours2Weeks: number;
   lastPlayedAt: string | null;
+  trackUpdates?: boolean;
+  updatesTrackedAt?: string | null;
   genres?: string[];
   metacritic?: number | null;
   recommendations?: number | null;
   priceCents?: number | null;
   isFree?: boolean | null;
+}
+
+export interface SteamNewsItem {
+  gid: string;
+  title: string;
+  url: string | null;
+  author?: string | null;
+  feedLabel: string | null;
+  summary: string | null;
+  isUpdate: boolean;
+  publishedAt: string;
+  isSinceLastPlayed: boolean;
+}
+
+export interface SteamGameNewsResponse {
+  appId: number;
+  name: string;
+  lastPlayedAt: string | null;
+  hoursForever: number;
+  hours2Weeks: number;
+  trackUpdates: boolean;
+  updatesTrackedAt: string | null;
+  newsCheckedAt: string | null;
+  updatesSinceLastPlayed: number;
+  announcementsSinceLastPlayed: number;
+  hasMoreSinceLastPlayed: boolean;
+  latestUpdateAt: string | null;
+  items: SteamNewsItem[];
+}
+
+export interface SteamUpdateGameSummary {
+  appId: number;
+  name: string;
+  iconUrl: string | null;
+  headerUrl: string;
+  hoursForever: number;
+  hours2Weeks: number;
+  lastPlayedAt: string | null;
+  trackUpdates: boolean;
+  newsCheckedAt: string | null;
+  updatesSinceLastPlayed: number;
+  announcementsSinceLastPlayed: number;
+  hasMoreSinceLastPlayed: boolean;
+  updatesInWindow: number;
+  latestUpdateAt: string | null;
+  latestItem: {
+    gid: string;
+    title: string;
+    url: string | null;
+    summary: string | null;
+    isUpdate: boolean;
+    publishedAt: string;
+  } | null;
+}
+
+export interface SteamUpdateFeedItem {
+  gid: string;
+  appId: number;
+  gameName: string;
+  headerUrl: string;
+  title: string;
+  url: string | null;
+  summary: string | null;
+  feedLabel: string | null;
+  isUpdate: boolean;
+  publishedAt: string;
+  lastPlayedAt: string | null;
+  isSinceLastPlayed: boolean;
+  isTracked: boolean;
+}
+
+export interface SteamUpdatesOverview {
+  summary: {
+    ownedCount: number;
+    checkedCount: number;
+    trackedCount: number;
+    windowDays: number;
+    gamesUpdatedInWindow: number;
+    gamesUpdated7d: number;
+    gamesUpdated30d: number;
+    gamesWithMissedUpdates: number;
+    totalMissedUpdates: number;
+    totalUpdatesInWindow: number;
+  };
+  games: SteamUpdateGameSummary[];
+  feed: SteamUpdateFeedItem[];
+}
+
+export interface SteamUpdatesRefreshResult {
+  checked: number;
+  added: number;
+  gamesUpdated: number;
+  eventsCreated: number;
+  rateLimited: boolean;
 }
 
 export interface SteamGenres {

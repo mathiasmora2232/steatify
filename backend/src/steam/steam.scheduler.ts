@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { SteamService } from './steam.service';
+import { SteamNewsService } from './steam-news.service';
 
 /**
  * Re-syncs every linked Steam account periodically. Playtime changes slowly, so
@@ -15,6 +16,7 @@ export class SteamScheduler {
   constructor(
     private readonly prisma: PrismaService,
     private readonly steam: SteamService,
+    private readonly steamNews: SteamNewsService,
   ) {}
 
   @Cron(CronExpression.EVERY_6_HOURS)
@@ -26,6 +28,9 @@ export class SteamScheduler {
       await this.steam
         .sync(a.userId)
         .catch((e) => this.logger.warn(`Steam sync failed for ${a.userId}: ${e instanceof Error ? e.message : e}`));
+      await this.steamNews
+        .syncForUser(a.userId, { limit: 20 })
+        .catch((e) => this.logger.warn(`Steam news sync failed for ${a.userId}: ${e instanceof Error ? e.message : e}`));
     }
     this.logger.log(`Steam auto-sync: ${accounts.length} accounts`);
   }

@@ -30,6 +30,7 @@ import {
   BarChart3,
   Gem,
   ArrowRight,
+  Newspaper,
   type LucideIcon,
 } from 'lucide-react';
 import { api, type SteamGame } from '@/lib/api';
@@ -240,6 +241,12 @@ export default function SteamPage() {
             className="flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium text-[var(--color-accent)] transition hover:border-[var(--color-accent)]/50"
           >
             <Sparkles className="h-4 w-4" /> Mi Wrapped
+          </Link>
+          <Link
+            href="/dashboard/steam/updates"
+            className="flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium text-[var(--color-muted)] transition hover:border-[var(--color-accent)]/50 hover:text-white"
+          >
+            <Newspaper className="h-4 w-4" /> Actualizaciones
           </Link>
           <Link
             href="/dashboard/steam/activity"

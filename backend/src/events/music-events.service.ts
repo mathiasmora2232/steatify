@@ -27,7 +27,7 @@ export class MusicEventsService {
   }
 
   async generate(userId: string): Promise<{ created: number }> {
-    const [firsts, comebacks, records, anniversaries, obsessions, newArtists, artistComebacks, gameObsessions] =
+    const [firsts, comebacks, records, anniversaries, obsessions, newArtists, artistComebacks, gameObsessions, gameUpdates] =
       await Promise.all([
         this.firstTimes(userId),
         this.comebacks(userId),
@@ -37,6 +37,7 @@ export class MusicEventsService {
         this.newArtists(userId),
         this.artistComebacks(userId),
         this.gameObsessions(userId),
+        this.trackedGameUpdates(userId),
       ]);
 
     const ids = new Set<string>();
@@ -165,14 +166,49 @@ export class MusicEventsService {
         body: `Le metiste ${hours}h a ${g.game.name} estas 2 semanas.`,
         imageUrl: `https://cdn.cloudflare.steamstatic.com/steam/apps/${g.game.appId}/header.jpg`,
         dedupeKey: `GAME_OBSESSION:game:${g.gameId}:${week}`,
-        metadata: { minutes: g.playtime2Weeks },
+        metadata: { minutes: g.playtime2Weeks, appId: g.game.appId },
       });
+    }
+    for (const u of gameUpdates) {
+      events.push(this.toGameUpdateEvent(userId, u));
     }
 
     if (events.length === 0) return { created: 0 };
     const { count } = await this.prisma.musicEvent.createMany({ data: events, skipDuplicates: true });
     this.logger.debug(`Events for ${userId}: ${count} new (of ${events.length} candidates)`);
     return { created: count };
+  }
+
+  /** Fast path used after a Steam news sync to notify tracked games only. */
+  async generateGameUpdates(userId: string): Promise<{ created: number }> {
+    const rows = await this.trackedGameUpdates(userId);
+    if (rows.length === 0) return { created: 0 };
+    const events = rows.map((u) => this.toGameUpdateEvent(userId, u));
+    const { count } = await this.prisma.musicEvent.createMany({ data: events, skipDuplicates: true });
+    return { created: count };
+  }
+
+  private toGameUpdateEvent(
+    userId: string,
+    u: { gid: string; title: string; url: string | null; publishedAt: Date; appId: number; gameName: string },
+  ): Row {
+    return {
+      userId,
+      type: 'GAME_UPDATE',
+      entityType: 'game',
+      entityId: String(u.appId),
+      title: 'Nueva actualización',
+      body: `${u.gameName}: ${u.title}`,
+      imageUrl: `https://cdn.cloudflare.steamstatic.com/steam/apps/${u.appId}/header.jpg`,
+      dedupeKey: `GAME_UPDATE:${u.gid}`,
+      metadata: {
+        appId: u.appId,
+        gid: u.gid,
+        url: u.url,
+        gameName: u.gameName,
+        publishedAt: u.publishedAt.toISOString(),
+      },
+    };
   }
 
   // ── detectors ──
@@ -292,6 +328,28 @@ export class MusicEventsService {
         game: { select: { name: true, appId: true } },
       },
     });
+  }
+
+  private trackedGameUpdates(userId: string) {
+    return this.prisma.$queryRaw<
+      Array<{ gid: string; title: string; url: string | null; publishedAt: Date; appId: number; gameName: string }>
+    >`
+      SELECT n.gid,
+             n.title,
+             n.url,
+             n."publishedAt",
+             g."appId",
+             g.name AS "gameName"
+      FROM steam_game_news n
+      JOIN steam_games g ON g.id = n."gameId"
+      JOIN user_games ug ON ug."gameId" = g.id AND ug."userId" = ${userId}
+      WHERE ug."trackUpdates" = true
+        AND n."isUpdate" = true
+        AND n."publishedAt" >= COALESCE(ug."updatesTrackedAt", now() - interval '14 days')
+        AND n."publishedAt" >= now() - interval '30 days'
+      ORDER BY n."publishedAt" DESC
+      LIMIT 25
+    `;
   }
 
   private async artistMeta(ids: string[]) {

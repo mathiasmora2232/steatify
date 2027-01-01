@@ -553,10 +553,12 @@ model SteamGame {
   recommendations Int? // total Steam recommendations (popularity signal)
   priceCents      Int? // current store price in cents (library-value / $-per-hour)
   isFree          Boolean? // free-to-play flag
+  newsCheckedAt   DateTime? // when Steam news/updates were last fetched for this game
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   users UserGame[]
+  news  SteamGameNews[]
 
   @@index([name])
   @@map("steam_games")
@@ -568,14 +570,38 @@ model UserGame {
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   gameId          String
   game            SteamGame @relation(fields: [gameId], references: [id], onDelete: Cascade)
-  playtimeForever Int       @default(0) // total minutes
-  playtime2Weeks  Int       @default(0) // minutes in the last 2 weeks
-  lastPlayedAt    DateTime?
-  updatedAt       DateTime  @updatedAt
+  playtimeForever  Int       @default(0) // total minutes
+  playtime2Weeks   Int       @default(0) // minutes in the last 2 weeks
+  lastPlayedAt     DateTime?
+  trackUpdates     Boolean   @default(false) // notify user when this game receives updates
+  updatesTrackedAt DateTime? // when tracking was enabled (bounds notifications)
+  updatedAt        DateTime  @updatedAt
 
   @@unique([userId, gameId], name: "uniq_user_game")
   @@index([userId, playtimeForever(sort: Desc)])
   @@map("user_games")
+}
+
+/// Official Steam announcements / patch notes fetched from
+/// ISteamNews/GetNewsForApp/v2/ (global catalog shared across users).
+model SteamGameNews {
+  id          String    @id @default(cuid())
+  gameId      String
+  game        SteamGame @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  gid         String    @unique // Steam's unique news item id
+  title       String
+  url         String?
+  author      String?
+  feedName    String?
+  feedLabel   String?
+  summary     String?   @db.Text // cleaned plain-text snippet
+  isUpdate    Boolean   @default(false) // heuristic: patch/update/hotfix/changelog/etc.
+  publishedAt DateTime
+  fetchedAt   DateTime  @default(now())
+
+  @@index([gameId, publishedAt(sort: Desc)])
+  @@index([publishedAt(sort: Desc)])
+  @@map("steam_game_news")
 }
 
 /// Periodic snapshot of a user's total Steam playtime. Steam only exposes the
