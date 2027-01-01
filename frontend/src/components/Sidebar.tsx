@@ -30,14 +30,15 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
     ],
   },
   {
+    title: 'Identidad',
+    items: [{ href: '/dashboard/identity', label: 'Tu Identidad' }],
+  },
+  {
     title: 'Música',
     items: [
-      { href: '/dashboard/dna', label: 'ADN Musical' },
       { href: '/dashboard/rankings', label: 'Rankings' },
-      { href: '/dashboard/eras', label: 'Eras' },
       { href: '/dashboard/trends', label: 'Tendencias' },
       { href: '/dashboard/graveyard', label: 'Cementerio' },
-      { href: '/dashboard/insights', label: 'Insights IA' },
     ],
   },
   {
@@ -51,7 +52,6 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
   {
     title: 'Social',
     items: [
-      { href: '/dashboard/versus', label: 'Tú vs Tú' },
       { href: '/dashboard/social', label: 'Social' },
       { href: '/dashboard/achievements', label: 'Logros' },
     ],

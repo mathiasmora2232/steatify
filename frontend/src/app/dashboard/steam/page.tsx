@@ -250,7 +250,7 @@ export default function SteamPage() {
         </div>
         <div className="flex items-center gap-2">
           <Link
-            href="/dashboard/steam/wrapped"
+            href="/dashboard/wrapped?tab=steam"
             className="flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium text-[var(--color-accent)] transition hover:border-[var(--color-accent)]/50"
           >
             <Sparkles className="h-4 w-4" /> Mi Wrapped

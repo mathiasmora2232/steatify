@@ -291,7 +291,7 @@ export default function DashboardPage() {
       <div className="mb-4 flex items-center gap-3">
         <h2 className="text-sm font-semibold uppercase tracking-widest text-[var(--color-muted)]">Tu identidad · análisis profundo</h2>
         <div className="h-px flex-1 bg-[var(--color-border)]" />
-        <Link href="/dashboard/versus" className="flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium text-[var(--color-accent)] transition hover:gap-2">
+        <Link href="/dashboard/identity?tab=versus" className="flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium text-[var(--color-accent)] transition hover:gap-2">
           <GitCompareArrows className="h-3.5 w-3.5" /> Tú vs Tú <ArrowRight className="h-3 w-3" />
         </Link>
       </div>
@@ -323,7 +323,7 @@ function WeekSummaryEntry({
 }) {
   return (
     <Link
-      href="/dashboard/week"
+      href="/dashboard/wrapped?tab=semana"
       className="group block overflow-hidden rounded-3xl border bg-[var(--color-surface)] p-5 transition hover:border-[var(--color-accent)]/50"
       style={{
         background:
