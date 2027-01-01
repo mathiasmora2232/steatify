@@ -70,6 +70,30 @@ export const ARCHETYPE_META: Record<string, ArchetypeMeta> = {
     long: 'No te quedas en el hit: recorres el álbum entero. Coleccionas obras completas, no canciones sueltas.',
     title: 'El coleccionista de álbumes',
   },
+  earlybird: {
+    color: '#fb923c',
+    short: 'Las mañanas son tu franja favorita para escuchar música.',
+    long: 'Mientras otros despiertan, tú ya llevas medio disco. La primera luz del día define tu ritmo.',
+    title: 'La alondra sonora',
+  },
+  revivalist: {
+    color: '#34d399',
+    short: 'Resucitas canciones dormidas de hace meses o años.',
+    long: 'Tus clásicos nunca mueren. Siempre vuelves a rescatar joyas enterradas en tu historial.',
+    title: 'El guardián de clásicos',
+  },
+  minimalist: {
+    color: '#e879f9',
+    short: 'Un núcleo pequeño de canciones concentra tu rotación.',
+    long: 'Calidad sobre cantidad: sabes exactamente qué te mueve y lo mantienes cerca.',
+    title: 'El curador esencial',
+  },
+  eclectic: {
+    color: '#2dd4bf',
+    short: 'Ningún artista domina: repartes tus escuchas con libertad.',
+    long: 'Tu playlist mental no entiende de fronteras ni de reyes absolutos. Todo cabe en tu universo.',
+    title: 'El alma ecléctica',
+  },
 };
 
 export function archetypeMeta(key: string): ArchetypeMeta {

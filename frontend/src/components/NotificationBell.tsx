@@ -4,20 +4,20 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import useSWR from 'swr';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bell } from 'lucide-react';
+import { Bell, Cake, Flame, Gamepad2, Ghost, Mic2, Newspaper, Sparkles, Trophy, type LucideIcon } from 'lucide-react';
 import { api, type MusicEvent, type MusicEventType } from '@/lib/api';
 
-/** The narrative voice: an event TYPE → a punchy headline + emoji. */
-const VOICE: Record<MusicEventType, { emoji: string; title: string }> = {
-  COMEBACK: { emoji: '👻', title: 'Un fantasma volvió' },
-  ARTIST_COMEBACK: { emoji: '👻', title: 'Un fantasma volvió' },
-  NEW_OBSESSION: { emoji: '🔥', title: 'Nueva obsesión' },
-  GAME_OBSESSION: { emoji: '🎮', title: 'Un mundo despertó' },
-  GAME_UPDATE: { emoji: '🆕', title: 'Nueva actualización' },
-  NEW_RECORD: { emoji: '🏆', title: 'Nuevo récord' },
-  ANNIVERSARY: { emoji: '🎂', title: 'Aniversario' },
-  FIRST_TIME: { emoji: '✨', title: 'Primera vez' },
-  NEW_ARTIST: { emoji: '🎤', title: 'Alguien nuevo entró' },
+/** The narrative voice: an event TYPE → a punchy headline + colored vector icon. */
+const VOICE: Record<MusicEventType, { icon: LucideIcon; color: string; title: string }> = {
+  COMEBACK: { icon: Ghost, color: '#fbbf24', title: 'Un fantasma volvió' },
+  ARTIST_COMEBACK: { icon: Ghost, color: '#f59e0b', title: 'Un fantasma volvió' },
+  NEW_OBSESSION: { icon: Flame, color: '#ff5d8f', title: 'Nueva obsesión' },
+  GAME_OBSESSION: { icon: Gamepad2, color: '#38bdf8', title: 'Un mundo despertó' },
+  GAME_UPDATE: { icon: Newspaper, color: '#a78bfa', title: 'Nueva actualización' },
+  NEW_RECORD: { icon: Trophy, color: '#1db954', title: 'Nuevo récord' },
+  ANNIVERSARY: { icon: Cake, color: '#f472b6', title: 'Aniversario' },
+  FIRST_TIME: { icon: Sparkles, color: '#7c5cff', title: 'Primera vez' },
+  NEW_ARTIST: { icon: Mic2, color: '#34d399', title: 'Alguien nuevo entró' },
 };
 
 const SEEN_KEY = 'steatify-events-seen';
@@ -101,20 +101,36 @@ export function NotificationBell() {
 }
 
 function Row({ e, onNavigate }: { e: MusicEvent; onNavigate: () => void }) {
-  const v = VOICE[e.type] ?? { emoji: '🎵', title: e.title };
+  const v = VOICE[e.type] ?? { icon: Sparkles, color: '#7c5cff', title: e.title };
+  const IconCmp = v.icon;
   const appId = typeof e.metadata?.appId === 'number' ? e.metadata.appId : null;
   const href = e.type === 'GAME_UPDATE' && appId ? `/dashboard/steam/game/${appId}` : null;
 
   const content = (
     <>
       {e.imageUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={e.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
+        <div className="relative shrink-0">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={e.imageUrl} alt="" className="h-10 w-10 rounded-lg object-cover" />
+          <span
+            className="absolute -bottom-1 -right-1 flex h-4.5 w-4.5 items-center justify-center rounded-full ring-2 ring-[var(--color-surface)]"
+            style={{ background: v.color }}
+          >
+            <IconCmp className="h-2.5 w-2.5 text-black" strokeWidth={2.5} aria-hidden />
+          </span>
+        </div>
       ) : (
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--color-surface-2)] text-lg">{v.emoji}</span>
+        <span
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
+          style={{ background: `${v.color}22`, color: v.color }}
+        >
+          <IconCmp className="h-5 w-5" aria-hidden />
+        </span>
       )}
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-white">{v.emoji} {v.title}</p>
+        <p className="flex items-center gap-1.5 text-sm font-semibold text-white">
+          <span style={{ color: v.color }}>{v.title}</span>
+        </p>
         <p className="text-xs leading-snug text-[var(--color-muted)]">{e.body}</p>
         <p className="mt-0.5 text-[10px] text-[var(--color-muted)]/70">{ago(e.createdAt)}</p>
       </div>

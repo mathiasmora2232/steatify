@@ -8,6 +8,7 @@ import type { PublicProfile, ShowcaseItem } from '@/lib/api';
 import { computeLevel } from '@/lib/level';
 import { titleById, RARITY_COLOR } from '@/lib/titles';
 import { BADGES, type BadgeCtx } from '@/lib/badges';
+import { moodMeta } from '@/lib/icons';
 import { useImageColor } from '@/lib/useImageColor';
 import { CountUp } from './CountUp';
 
@@ -101,22 +102,30 @@ export function ProfileBody({ data, actions }: { data: PublicProfile; actions?: 
       </section>
 
       {/* ── ESTADO ACTUAL (perfil dinámico) ── */}
-      {!data.private && data.mood && !hidden.has('estado') && (
-        <motion.div
-          initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-          className="flex items-center gap-4 overflow-hidden rounded-3xl border bg-[var(--color-surface)] px-5 py-4"
-          style={{ boxShadow: `inset 0 0 60px -40px ${accent}` }}
-        >
-          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-2xl" style={{ background: `${accent}1f` }}>
-            {data.mood.emoji}
-          </span>
-          <div className="min-w-0">
-            <p className="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-muted)]">Ahora mismo está en</p>
-            <p className="text-lg font-black text-white">{data.mood.label}</p>
-            <p className="truncate text-xs text-[var(--color-muted)]">{data.mood.detail}</p>
-          </div>
-        </motion.div>
-      )}
+      {!data.private && data.mood && !hidden.has('estado') && (() => {
+        const mood = data.mood;
+        const mm = moodMeta[mood.key] ?? { icon: Sparkles, color: accent };
+        const MoodIcon = mm.icon;
+        return (
+          <motion.div
+            initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+            className="flex items-center gap-4 overflow-hidden rounded-3xl border bg-[var(--color-surface)] px-5 py-4"
+            style={{ boxShadow: `inset 0 0 60px -40px ${mm.color}` }}
+          >
+            <span
+              className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border"
+              style={{ background: `${mm.color}1f`, borderColor: `${mm.color}44`, color: mm.color }}
+            >
+              <MoodIcon className="h-6 w-6" strokeWidth={2.1} aria-hidden />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-muted)]">Ahora mismo está en</p>
+              <p className="text-lg font-black text-white">{mood.label}</p>
+              <p className="truncate text-xs text-[var(--color-muted)]">{mood.detail}</p>
+            </div>
+          </motion.div>
+        );
+      })()}
 
       {data.private ? (
         <div className="rounded-3xl border bg-[var(--color-surface)] px-6 py-12 text-center text-[var(--color-muted)]">

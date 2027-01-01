@@ -40,6 +40,13 @@ import {
   Lock,
   Share2,
   Heart,
+  Sunrise,
+  RotateCcw,
+  Target,
+  Shuffle,
+  Waves,
+  Ghost,
+  Cake,
   type LucideIcon,
   GitCompareArrows,
 } from 'lucide-react';
@@ -78,7 +85,7 @@ export const navIcon: Record<string, LucideIcon> = {
   '/dashboard/admin': Gauge,
 };
 
-/** DNA archetypes (dna.service keys). */
+/** DNA archetypes (dna.service keys — 12 identities). */
 export const archetypeIcon: Record<string, LucideIcon> = {
   explorer: Compass,
   loyal: Crown,
@@ -86,6 +93,38 @@ export const archetypeIcon: Record<string, LucideIcon> = {
   obsessive: Repeat,
   nostalgic: History,
   marathoner: Headphones,
+  chaotic: Waves,
+  collector: Disc3,
+  earlybird: Sunrise,
+  revivalist: RotateCcw,
+  minimalist: Target,
+  eclectic: Shuffle,
+};
+
+/** Live mood visuals (replaces basic emojis with crisp colored vector icons). */
+export const moodMeta: Record<string, { icon: LucideIcon; color: string }> = {
+  hibrido: { icon: Zap, color: '#fbbf24' },
+  obsesion: { icon: Flame, color: '#ff5d8f' },
+  gamer: { icon: Gamepad2, color: '#38bdf8' },
+  nostalgia: { icon: History, color: '#a78bfa' },
+  explorador: { icon: Compass, color: '#22d3ee' },
+  madrugada: { icon: Moon, color: '#818cf8' },
+  alondra: { icon: Sunrise, color: '#fb923c' },
+  album: { icon: Disc3, color: '#c19a6b' },
+  maraton: { icon: Headphones, color: '#1db954' },
+  inmersion: { icon: Music, color: '#34d399' },
+};
+
+/** Event notification visuals (shared by NotificationBell). */
+export const eventIcon = {
+  Ghost,
+  Flame,
+  Gamepad2,
+  Newspaper,
+  Trophy,
+  Cake,
+  Sparkles,
+  Mic: Music,
 };
 
 /** Four headline DNA bars (wrapped-derive keys). */

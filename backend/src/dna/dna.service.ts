@@ -58,7 +58,7 @@ export class DnaService {
       (await this.prisma.user.findUnique({ where: { id: userId }, select: { tzOffset: true } }))
         ?.tzOffset ?? 0;
 
-    const [base, loyalty, age, activity, fresh, churn, album, recent] = await Promise.all([
+    const [base, loyalty, age, activity, fresh, churn, album, recent, coreTracks, revived] = await Promise.all([
       this.base(userId, tz),
       this.loyalty(userId),
       this.avgAge(userId),
@@ -67,6 +67,8 @@ export class DnaService {
       this.artistChurn(userId, tz),
       this.albumDepth(userId),
       this.recentDiversity(userId),
+      this.coreTrackShare(userId),
+      this.revivedTracks(userId),
     ]);
 
     if (base.plays === 0) {
@@ -92,6 +94,7 @@ export class DnaService {
 
     const repeatPerTrack = base.plays / Math.max(base.uniqueTracks, 1);
     const nightRatio = base.night / base.plays;
+    const morningRatio = base.morning / base.plays;
     const playsPerDay = activity.days > 0 ? base.plays / activity.days : base.plays;
 
     const scores: RawScore[] = scoreMusicDna({
@@ -106,6 +109,10 @@ export class DnaService {
       avgTrackAgeYears: age.years,
       churnShare: churn.share,
       tracksPerAlbum: album.tracksPerAlbum,
+      morningRatio,
+      top1ArtistShare: loyalty.top1Share,
+      coreTrackShare: coreTracks.share,
+      revivedCount90d: revived,
     });
 
     const archetypes = this.toHeadline(scores);
@@ -113,11 +120,15 @@ export class DnaService {
       uniqueArtists: base.uniqueArtists,
       loyaltyPct: Math.round(loyalty.share * 100),
       nightPct: Math.round(nightRatio * 100),
+      morningPct: Math.round(morningRatio * 100),
       repeatPerTrack: Number(repeatPerTrack.toFixed(1)),
       avgAge: age.years != null ? Math.round(age.years) : null,
       playsPerDay: Math.round(playsPerDay),
       churnPct: Math.round(churn.share * 100),
       tracksPerAlbum: Number(album.tracksPerAlbum.toFixed(1)),
+      top1Pct: Math.round(loyalty.top1Share * 100),
+      corePct: Math.round(coreTracks.share * 100),
+      revivedCount: revived,
     };
     const ranked: MusicType[] = [...scores]
       .sort((a, b) => b.score - a.score)
@@ -155,7 +166,20 @@ export class DnaService {
 
   private reasonFor(
     key: string,
-    f: { uniqueArtists: number; loyaltyPct: number; nightPct: number; repeatPerTrack: number; avgAge: number | null; playsPerDay: number; churnPct: number; tracksPerAlbum: number },
+    f: {
+      uniqueArtists: number;
+      loyaltyPct: number;
+      nightPct: number;
+      morningPct: number;
+      repeatPerTrack: number;
+      avgAge: number | null;
+      playsPerDay: number;
+      churnPct: number;
+      tracksPerAlbum: number;
+      top1Pct: number;
+      corePct: number;
+      revivedCount: number;
+    },
   ): string {
     switch (key) {
       case 'explorer':
@@ -163,7 +187,7 @@ export class DnaService {
       case 'loyal':
         return `${f.loyaltyPct}% de tus plays van a tus 5 artistas favoritos.`;
       case 'nocturnal':
-        return `${f.nightPct}% de tu música suena de madrugada.`;
+        return `${f.nightPct}% de tu música suena de noche o madrugada.`;
       case 'obsessive':
         return `Repites cada canción ${f.repeatPerTrack} veces de media.`;
       case 'nostalgic':
@@ -174,6 +198,14 @@ export class DnaService {
         return `Tu artista #1 cambia en el ${f.churnPct}% de los meses — saltas sin parar.`;
       case 'collector':
         return `Exploras ${f.tracksPerAlbum} canciones por álbum de media.`;
+      case 'earlybird':
+        return `${f.morningPct}% de tu música suena por la mañana (06:00–12:00).`;
+      case 'revivalist':
+        return `Resucitaste ${f.revivedCount} canción(es) dormidas este último mes.`;
+      case 'minimalist':
+        return `Tu top 20 canciones concentra el ${f.corePct}% de todas tus escuchas.`;
+      case 'eclectic':
+        return `Tu #1 solo ocupa el ${f.top1Pct}%: nadie monopoliza tu rotación.`;
       default:
         return '';
     }
@@ -204,6 +236,10 @@ export class DnaService {
       marathoner: 'Sesiones largas, inmersión total. Pones play y desapareces.',
       chaotic: 'Tu #1 cambia mes tras mes: eres impredecible y siempre tienes una nueva fase.',
       collector: 'No te quedas con el single: escuchas álbumes enteros y exploras cada corte.',
+      earlybird: 'Arrancas el día con música: las mañanas son tu escenario favorito.',
+      revivalist: 'No dejas morir tus clásicos: siempre resucitas canciones olvidadas.',
+      minimalist: 'Prefieres un núcleo pequeño y perfecto que una lista interminable.',
+      eclectic: 'Ningún artista te domina: repartes tus escuchas con total libertad.',
     };
     const main = lines[top?.key] ?? '';
     const detail =
@@ -219,21 +255,23 @@ export class DnaService {
 
   private async base(userId: string, tz: number) {
     const [row] = await this.prisma.$queryRaw<
-      Array<{ plays: number; uniqueTracks: number; uniqueArtists: number; minutes: number; night: number }>
+      Array<{ plays: number; uniqueTracks: number; uniqueArtists: number; minutes: number; night: number; morning: number }>
     >`
       SELECT COUNT(*)::int AS plays,
              COUNT(DISTINCT "trackId")::int AS "uniqueTracks",
              COUNT(DISTINCT "artistId")::int AS "uniqueArtists",
              (COALESCE(SUM("msPlayed"),0)/60000.0)::float AS minutes,
              (COUNT(*) FILTER (WHERE EXTRACT(HOUR FROM "playedAt" + (${tz} || ' minutes')::interval) >= 22
-                                  OR EXTRACT(HOUR FROM "playedAt" + (${tz} || ' minutes')::interval) < 6))::float AS night
+                                  OR EXTRACT(HOUR FROM "playedAt" + (${tz} || ' minutes')::interval) < 6))::float AS night,
+             (COUNT(*) FILTER (WHERE EXTRACT(HOUR FROM "playedAt" + (${tz} || ' minutes')::interval) >= 6
+                                  AND EXTRACT(HOUR FROM "playedAt" + (${tz} || ' minutes')::interval) < 12))::float AS morning
       FROM listening_history WHERE "userId" = ${userId}
     `;
-    return row ?? { plays: 0, uniqueTracks: 0, uniqueArtists: 0, minutes: 0, night: 0 };
+    return row ?? { plays: 0, uniqueTracks: 0, uniqueArtists: 0, minutes: 0, night: 0, morning: 0 };
   }
 
-  private async loyalty(userId: string): Promise<{ share: number }> {
-    const [row] = await this.prisma.$queryRaw<Array<{ share: number }>>`
+  private async loyalty(userId: string): Promise<{ share: number; top1Share: number }> {
+    const [row] = await this.prisma.$queryRaw<Array<{ share: number; top1Share: number }>>`
       WITH per AS (
         SELECT COUNT(*)::int AS c
         FROM listening_history WHERE "userId" = ${userId} AND "artistId" IS NOT NULL
@@ -242,10 +280,12 @@ export class DnaService {
         SELECT c, ROW_NUMBER() OVER (ORDER BY c DESC) AS rn FROM per
       )
       SELECT COALESCE(SUM(c) FILTER (WHERE rn <= 5), 0)::float
-             / NULLIF(SUM(c), 0)::float AS share
+             / NULLIF(SUM(c), 0)::float AS share,
+             COALESCE(SUM(c) FILTER (WHERE rn = 1), 0)::float
+             / NULLIF(SUM(c), 0)::float AS "top1Share"
       FROM ranked
     `;
-    return { share: row?.share ?? 0 };
+    return { share: row?.share ?? 0, top1Share: row?.top1Share ?? 0 };
   }
 
   private async avgAge(userId: string): Promise<{ years: number | null }> {
@@ -317,6 +357,44 @@ export class DnaService {
         AND "playedAt" >= now() - interval '90 days'
     `;
     return { diversity: row?.diversity ?? 0 };
+  }
+
+  /** Share of all plays held by the user's top 20 tracks ("minimalista"). */
+  private async coreTrackShare(userId: string): Promise<{ share: number }> {
+    const [row] = await this.prisma.$queryRaw<Array<{ share: number | null }>>`
+      WITH per AS (
+        SELECT COUNT(*)::int AS c
+        FROM listening_history WHERE "userId" = ${userId}
+        GROUP BY "trackId"
+      ), ranked AS (
+        SELECT c, ROW_NUMBER() OVER (ORDER BY c DESC) AS rn FROM per
+      )
+      SELECT COALESCE(SUM(c) FILTER (WHERE rn <= 20), 0)::float / NULLIF(SUM(c), 0)::float AS share
+      FROM ranked
+    `;
+    return { share: row?.share ?? 0 };
+  }
+
+  /** Tracks played in the last 30d after being dormant for >=90 days ("revivalista"). */
+  private async revivedTracks(userId: string): Promise<number> {
+    const [row] = await this.prisma.$queryRaw<Array<{ c: number }>>`
+      WITH recent AS (
+        SELECT "trackId", MIN("playedAt") AS first_recent
+        FROM listening_history
+        WHERE "userId" = ${userId} AND "playedAt" >= now() - interval '30 days'
+        GROUP BY "trackId"
+      ),
+      prior AS (
+        SELECT "trackId", MAX("playedAt") AS last_before
+        FROM listening_history
+        WHERE "userId" = ${userId} AND "playedAt" < now() - interval '30 days'
+        GROUP BY "trackId" HAVING COUNT(*) >= 3
+      )
+      SELECT COUNT(*)::int AS c
+      FROM recent r JOIN prior p ON p."trackId" = r."trackId"
+      WHERE (r.first_recent - p.last_before) >= interval '90 days'
+    `;
+    return row?.c ?? 0;
   }
 
   private async newArtists(userId: string): Promise<number> {

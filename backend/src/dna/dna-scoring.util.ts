@@ -10,10 +10,26 @@ export interface DnaScoreInput {
   avgTrackAgeYears: number | null;
   churnShare: number; // month-to-month #1 artist change rate (0..1)
   tracksPerAlbum: number; // avg distinct tracks per multi-track album
+  morningRatio?: number; // 06:00–11:59 local share (0..1)
+  top1ArtistShare?: number; // share of plays going to #1 artist (0..1)
+  coreTrackShare?: number; // share of plays going to top 20 tracks (0..1)
+  revivedCount90d?: number; // tracks revived in last 30d after >=90d silence
 }
 
 export interface RawDnaScore {
-  key: 'explorer' | 'loyal' | 'nocturnal' | 'obsessive' | 'nostalgic' | 'marathoner' | 'chaotic' | 'collector';
+  key:
+    | 'explorer'
+    | 'loyal'
+    | 'nocturnal'
+    | 'obsessive'
+    | 'nostalgic'
+    | 'marathoner'
+    | 'chaotic'
+    | 'collector'
+    | 'earlybird'
+    | 'revivalist'
+    | 'minimalist'
+    | 'eclectic';
   label: string;
   emoji: string;
   score: number; // 0..1 calibrated
@@ -69,6 +85,23 @@ export function scoreMusicDna(input: DnaScoreInput): RawDnaScore[] {
   // Collector: distinct tracks explored per real multi-track album (>=4 tracks).
   const collectorScore = sat(Math.max(0, input.tracksPerAlbum - 1.2), 3.0);
 
+  // Earlybird (Alondra): morning listening share (06:00–11:59 local).
+  const morningRatio = input.morningRatio ?? 0;
+  const earlybirdScore = sat(Math.max(0, morningRatio - 0.14), 0.24);
+
+  // Revivalist: recently revived dormant tracks (>=90d silence).
+  const revivedScore = sat(input.revivedCount90d ?? 0, 8);
+
+  // Minimalist: tight core rotation (share of plays held by top 20 tracks).
+  const coreShare = input.coreTrackShare ?? 0;
+  const trackConf = input.uniqueTracks >= 40 ? 1 : Math.max(0.35, input.uniqueTracks / 40);
+  const minimalistScore = clamp01(coreShare * trackConf);
+
+  // Eclectic: broad spread with no single #1 artist monopolizing plays.
+  const top1Share = input.top1ArtistShare ?? 0;
+  const eclecticBase = input.top1ArtistShare != null ? clamp01(1 - top1Share * 2.1) : 0;
+  const eclecticScore = clamp01(eclecticBase * (0.5 + 0.5 * sat(input.uniqueArtists, 45)));
+
   return [
     { key: 'explorer', label: 'Explorador', emoji: '🧭', score: clamp01(explorerRaw * (0.7 + 0.3 * confidence)) },
     { key: 'loyal', label: 'Fiel', emoji: '👑', score: loyalScore },
@@ -78,5 +111,9 @@ export function scoreMusicDna(input: DnaScoreInput): RawDnaScore[] {
     { key: 'marathoner', label: 'Maratonista', emoji: '🎧', score: marathonerScore },
     { key: 'chaotic', label: 'Caótico', emoji: '🌀', score: chaoticScore },
     { key: 'collector', label: 'Coleccionista', emoji: '💿', score: collectorScore },
+    { key: 'earlybird', label: 'Alondra', emoji: '🌅', score: earlybirdScore },
+    { key: 'revivalist', label: 'Revivalista', emoji: '♻️', score: revivedScore },
+    { key: 'minimalist', label: 'Minimalista', emoji: '🎯', score: minimalistScore },
+    { key: 'eclectic', label: 'Ecléctico', emoji: '✨', score: eclecticScore },
   ];
 }

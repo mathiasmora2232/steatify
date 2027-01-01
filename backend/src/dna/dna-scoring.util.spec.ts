@@ -20,7 +20,31 @@ test('keeps explorer fair for long histories with active discovery', () => {
     tracksPerAlbum: 2.1,
   });
   assert.ok(byKey(scores, 'explorer') > 0.65, `expected explorer > 0.65, got ${byKey(scores, 'explorer')}`);
-  assert.equal(scores.length, 8);
+  assert.equal(scores.length, 12);
+});
+
+test('scores morning, revivalist, minimalist and eclectic identities', () => {
+  const scores = scoreMusicDna({
+    plays: 5_000,
+    uniqueTracks: 400,
+    uniqueArtists: 250,
+    activeDays: 180,
+    nightRatio: 0.08,
+    morningRatio: 0.55,
+    top5Share: 0.25,
+    top1ArtistShare: 0.06,
+    coreTrackShare: 0.72,
+    revivedCount90d: 18,
+    recentArtistDiversity: 0.35,
+    newArtists30d: 15,
+    avgTrackAgeYears: 4,
+    churnShare: 0.4,
+    tracksPerAlbum: 2.0,
+  });
+  assert.ok(byKey(scores, 'earlybird') > 0.6);
+  assert.ok(byKey(scores, 'revivalist') > 0.65);
+  assert.ok(byKey(scores, 'minimalist') > 0.65);
+  assert.ok(byKey(scores, 'eclectic') > 0.7);
 });
 
 test('rewards obsessive repeaters and multi-track collectors appropriately', () => {
