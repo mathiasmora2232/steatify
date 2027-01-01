@@ -13,22 +13,56 @@ import { LogoWordmark } from './Logo';
 import { NotificationBell } from './NotificationBell';
 import { GlobalSearch } from './GlobalSearch';
 
-const NAV = [
-  { href: '/dashboard', label: 'Resumen' },
-  { href: '/dashboard/wrapped', label: 'Wrapped' },
-  { href: '/dashboard/dna', label: 'ADN Musical' },
-  { href: '/dashboard/rankings', label: 'Rankings' },
-  { href: '/dashboard/eras', label: 'Eras' },
-  { href: '/dashboard/versus', label: 'Tú vs Tú' },
-  { href: '/dashboard/social', label: 'Social' },
-  { href: '/dashboard/trends', label: 'Tendencias' },
-  { href: '/dashboard/graveyard', label: 'Cementerio' },
-  { href: '/dashboard/activity', label: 'Actividad' },
-  { href: '/dashboard/achievements', label: 'Logros' },
-  { href: '/dashboard/insights', label: 'Insights IA' },
-  { href: '/dashboard/steam', label: 'Steam' },
-  { href: '/dashboard/settings', label: 'Ajustes' },
-  { href: '/dashboard/admin', label: 'Admin', adminOnly: true },
+interface NavItem {
+  href: string;
+  label: string;
+  adminOnly?: boolean;
+  badgeKey?: 'steamUpdates';
+}
+
+const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
+  {
+    title: 'Inicio',
+    items: [
+      { href: '/dashboard', label: 'Resumen' },
+      { href: '/dashboard/wrapped', label: 'Wrapped' },
+      { href: '/dashboard/activity', label: 'Actividad' },
+    ],
+  },
+  {
+    title: 'Música',
+    items: [
+      { href: '/dashboard/dna', label: 'ADN Musical' },
+      { href: '/dashboard/rankings', label: 'Rankings' },
+      { href: '/dashboard/eras', label: 'Eras' },
+      { href: '/dashboard/trends', label: 'Tendencias' },
+      { href: '/dashboard/graveyard', label: 'Cementerio' },
+      { href: '/dashboard/insights', label: 'Insights IA' },
+    ],
+  },
+  {
+    title: 'Gaming',
+    items: [
+      { href: '/dashboard/steam', label: 'Steam' },
+      { href: '/dashboard/steam/updates', label: 'Actualizaciones', badgeKey: 'steamUpdates' },
+      { href: '/dashboard/steam/achievements', label: 'Logros Steam' },
+    ],
+  },
+  {
+    title: 'Social',
+    items: [
+      { href: '/dashboard/versus', label: 'Tú vs Tú' },
+      { href: '/dashboard/social', label: 'Social' },
+      { href: '/dashboard/achievements', label: 'Logros' },
+    ],
+  },
+  {
+    title: 'Sistema',
+    items: [
+      { href: '/dashboard/settings', label: 'Ajustes' },
+      { href: '/dashboard/admin', label: 'Admin', adminOnly: true },
+    ],
+  },
 ];
 
 const MOBILE_TABS = [
@@ -39,31 +73,62 @@ const MOBILE_TABS = [
 ];
 
 function NavLinks({ pathname, onNavigate, isAdmin }: { pathname: string; onNavigate?: () => void; isAdmin?: boolean }) {
+  const { data: conns } = useSWR('connections', api.connections);
+  const { data: updates } = useSWR(
+    conns?.steam.connected ? 'steam:updates:30:true' : null,
+    () => api.steamUpdates(30, true),
+  );
+  const missedCount = updates?.summary.gamesWithMissedUpdates ?? 0;
+
   return (
-    <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto">
-      {NAV.filter((item) => !item.adminOnly || isAdmin).map((item) => {
-        const active = pathname === item.href;
-        const IconCmp = navIcon[item.href];
+    <nav className="flex flex-1 flex-col gap-4 overflow-y-auto pr-1">
+      {NAV_GROUPS.map((group) => {
+        const items = group.items.filter((item) => !item.adminOnly || isAdmin);
+        if (items.length === 0) return null;
         return (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={onNavigate}
-            className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition ${
-              active
-                ? 'bg-[var(--color-surface-2)] text-white'
-                : 'text-[var(--color-muted)] hover:bg-[var(--color-surface-2)]/50 hover:text-white'
-            }`}
-          >
-            {IconCmp && (
-              <IconCmp
-                className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-[var(--color-accent)]' : ''}`}
-                strokeWidth={2}
-                aria-hidden
-              />
-            )}
-            {item.label}
-          </Link>
+          <div key={group.title} className="space-y-0.5">
+            <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--color-muted)]/60">
+              {group.title}
+            </p>
+            {items.map((item) => {
+              const active = pathname === item.href;
+              const IconCmp = navIcon[item.href];
+              const badge = item.badgeKey === 'steamUpdates' && missedCount > 0 ? missedCount : 0;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={onNavigate}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition ${
+                    active
+                      ? 'bg-[var(--color-surface-2)] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+                      : 'text-[var(--color-muted)] hover:bg-[var(--color-surface-2)]/50 hover:text-white'
+                  }`}
+                >
+                  {active && (
+                    <span
+                      aria-hidden
+                      className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-[var(--color-accent)]"
+                    />
+                  )}
+                  {IconCmp && (
+                    <IconCmp
+                      className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-[var(--color-accent)]' : ''}`}
+                      strokeWidth={active ? 2.2 : 1.9}
+                      aria-hidden
+                    />
+                  )}
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  {badge > 0 && (
+                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#f59e0b]/20 px-1.5 text-[10px] font-bold tabular-nums text-[#f59e0b]">
+                      {badge > 99 ? '99+' : badge}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          </div>
         );
       })}
     </nav>

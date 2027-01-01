@@ -19,29 +19,39 @@
   --glow-2: rgba(29, 185, 84, 0.08);
 
   --radius-card: 16px;
-  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-space-grotesk), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
 * {
   border-color: var(--color-border);
 }
 
-html,
-body {
-  background-color: var(--color-bg);
-  color: var(--color-text);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
+@layer base {
+  html,
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
 }
 
-/* Theme-driven radial glow behind the app shell — changes with the chosen
-   appearance theme so the whole app's mood shifts, not just buttons. */
-body {
+/* Theme-driven radial glow rendered on a fixed -z-10 layer instead of
+   `background-attachment: fixed` on body, avoiding per-frame repaints on mobile. */
+.steatify-ambient-glow {
   background-image:
     radial-gradient(1200px 640px at 82% -12%, var(--glow-1), transparent),
     radial-gradient(1000px 560px at -12% 8%, var(--glow-2), transparent),
     radial-gradient(900px 520px at 50% 120%, var(--glow-1), transparent);
-  background-attachment: fixed;
 }
 
 ::selection {
@@ -76,5 +86,19 @@ body {
   }
   to {
     transform: scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-gradient,
+  .animate-marquee,
+  .animate-marquee-rev {
+    animation: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
   }
 }
