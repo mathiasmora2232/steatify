@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import useSWR from 'swr';
 import { motion } from 'framer-motion';
-import { Sparkles, RotateCcw, Flame, Trophy, CalendarHeart, History, Music2, Mic2, Gamepad2, type LucideIcon } from 'lucide-react';
+import { Sparkles, RotateCcw, Flame, Trophy, CalendarHeart, History, Music2, Mic2, Gamepad2, Newspaper, type LucideIcon } from 'lucide-react';
 import { api, type MusicEvent, type MusicEventType } from '@/lib/api';
 
 const META: Record<MusicEventType, { icon: LucideIcon; color: string }> = {
@@ -15,6 +15,7 @@ const META: Record<MusicEventType, { icon: LucideIcon; color: string }> = {
   NEW_ARTIST: { icon: Mic2, color: '#34d399' },
   ARTIST_COMEBACK: { icon: RotateCcw, color: '#f59e0b' },
   GAME_OBSESSION: { icon: Gamepad2, color: '#38bdf8' },
+  GAME_UPDATE: { icon: Newspaper, color: '#a78bfa' },
 };
 
 function ago(iso: string): string {
@@ -87,13 +88,17 @@ function EventRow({ e, delay }: { e: MusicEvent; delay: number }) {
     </div>
   );
 
+  const gameAppId = typeof e.metadata?.appId === 'number' ? e.metadata.appId : null;
+  const href =
+    e.entityType === 'track' && e.entityId
+      ? `/dashboard/song/${e.entityId}`
+      : e.type === 'GAME_UPDATE' && gameAppId
+        ? `/dashboard/steam/game/${gameAppId}`
+        : null;
+
   return (
     <motion.li initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay }}>
-      {e.entityType === 'track' && e.entityId ? (
-        <Link href={`/dashboard/song/${e.entityId}`}>{Inner}</Link>
-      ) : (
-        Inner
-      )}
+      {href ? <Link href={href}>{Inner}</Link> : Inner}
     </motion.li>
   );
 }
